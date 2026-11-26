@@ -1,0 +1,370 @@
+# RuntimeCore native-language examples
+
+This guide shows the native syntax currently mapped by each language frontend to shared runtime APIs. Select the corresponding runtime core in project Setup. The snippets are source fragments and belong in the indicated language's program body unless a complete program is shown. C source can call the documented C APIs directly. An API not listed for a language has no native binding in that frontend yet; do not infer support from a runtime core being selected. For runnable examples organized by every supported language, see [ExamplesByLanguage.md](ExamplesByLanguage.md).
+
+## Current native bindings
+
+| Runtime core | Language cores with native bindings |
+|---|---|
+| ArgumentsCore | BASIC, C, Pascal, PL/M, Modula-2, RATFOR |
+| ConsoleCore | C, Pascal, Fortran 77, ALGOL 60, Forth, B, BCPL, COBOL, PL/M, Modula-2, SQL, RATFOR, JavaScript, Tcl |
+| CryptoCore | BASIC, C, Pascal, PL/M, Modula-2, RATFOR |
+| CsvCore | C API; SQL's STREAM/query syntax is a separate SQL pipeline implementation |
+| DateTimeCore | BASIC, C, Pascal, PL/M (current-time only), Modula-2 (current-time only), RATFOR |
+| FileCore | C API; SQL STREAM may read a named input file |
+| GraphicsCore | C API only; BASIC's graphics commands use its compatibility runtime |
+| JsonCore | BASIC, C, Pascal, PL/M, Modula-2, RATFOR |
+| MathCore | BASIC, C, Pascal, Modula-2 |
+| SQLiteCore | C API only; SQLCore compiles its own in-process pipeline and is not SQLite |
+| Integer types | C API only |
+| Floating-point types | C API only |
+| Boolean values | C API only |
+| String values | C API only |
+| Regular expressions | C API only |
+| Lua procedural subset | C standard library output; no shared runtime bindings |
+| Rexx procedural subset | C standard library output; no shared runtime bindings |
+
+Lua and Rexx currently generate standard-library C output and have no native shared runtime-core bindings. AWK and Lisp output, Forth output, and BASIC console/file/graphics behavior use language-specific generated code rather than the shared ConsoleCore/FileCore/GraphicsCore APIs. This distinction matters when selecting runtime cores. The Setup page disables cores that have no native binding for the selected source language.
+
+## Integer, floating-point, boolean, string, and regex cores
+
+These portable C helpers are currently available to C projects only:
+
+| Runtime core | C API | Contract |
+|---|---|---|
+| Integer types | `int rb_integer_parse_i64(const char *, int64_t *)`, `int rb_integer_parse_u64(const char *, uint64_t *)`, `int rb_integer_format_i64(int64_t, char *, size_t)`, `int rb_integer_format_u64(uint64_t, char *, size_t)` | Strict base-10 parsing with range checks and bounded formatting. |
+| Floating-point types | `int rb_float_parse(const char *, double *)`, `int rb_float_format(double, int, char *, size_t)` | Finite decimal values only; output precision is clamped to 1..17 significant digits. |
+| Boolean values | `int rb_boolean_parse(const char *, int *)`, `const char *rb_boolean_format(int)` | Accepts case-insensitive `true`/`false` and `1`/`0`; emits lowercase text. |
+| String values | `size_t rb_string_length(const char *)`, `int rb_string_copy(char *, size_t, const char *)`, `int rb_string_concat(char *, size_t, const char *, const char *)`, `int rb_string_equals(const char *, const char *)` | Null-checked, capacity-bounded C-string helpers; concatenation output must not alias either input. |
+| Regular expressions | `int rb_regex_match(const char *, const char *)`, `int rb_regex_search(const char *, const char *)` | Returns 1 for a match, 0 for no match, and -1 for an invalid pattern or bounded-work limit. Supports `.`, `^`, `$`, character classes/ranges, `\\d`/`\\w`/`\\s`, and `*`, `+`, `?`; groups, alternation, and counted repetition are not implemented. |
+
+The integer and floating-point C APIs complement Pascal's native sized scalar declarations. Existing date/time APIs accept `strftime`-style format strings; formats are interpreted by the target C runtime and may vary by platform.
+
+## ArgumentsCore
+
+The executable name is excluded from argument counts. BASIC and RATFOR indices are zero-based; Pascal's `ParamStr` is one-based. PL/M and Modula-2 expose `ARG(index)` as a string only in their documented output positions.
+
+```basic
+PRINT ARGCOUNT()
+IF ARGCOUNT() > 0 THEN PRINT ARGV$(0)
+```
+
+```pascal
+writeln(ParamCount());
+if ParamCount() > 0 then writeln(ParamStr(1));
+```
+
+```plm
+PRINT("argument count: ", ARG_COUNT());
+IF ARG_COUNT() > 0 THEN PRINT("first: ", ARG(0)); END;
+```
+
+```modula2
+InOut.WriteInt(ARG_COUNT(), 0);
+InOut.WriteLn;
+IF ARG_COUNT() > 0 THEN InOut.WriteString(ARG(0)); InOut.WriteLn END;
+```
+
+```ratfor
+rb_console_write_integer(ARG_COUNT(), 0);
+rb_console_newline();
+if (ARG_COUNT() > 0) {
+    rb_console_write_text(ARG(0));
+    rb_console_newline();
+}
+```
+
+```c
+int count = rb_args_count();
+const char *first = count > 0 ? rb_args_get(0) : "";
+```
+
+The compiler initializes the argument state when these helpers are referenced from the generated entry point.
+
+## ConsoleCore
+
+These native forms are mapped by the listed frontends to `rb_console_*`; output helpers flush immediately. Imports and program wrappers are omitted from the short fragments. For Modula-2, include `IMPORT InOut;`.
+
+| Language | Native source fragment |
+|---|---|
+| C | `rb_console_write_text("Hello"); rb_console_newline();` |
+| Pascal | `writeln('Hello');` |
+| Fortran 77 | `      PRINT *, 42` |
+| ALGOL 60 | `PRINT(42);` |
+| Forth | `42 . CR` |
+| B | `print(42);` |
+| BCPL | `PRINT 42` |
+| COBOL | `DISPLAY "Hello".` |
+| PL/M | `PRINT("Hello", 42);` |
+| Modula-2 | `InOut.WriteString("Hello"); InOut.WriteLn;` |
+| SQL | `PRINT 'Hello';` |
+| RATFOR | `rb_console_write_text("Hello"); rb_console_newline();` |
+| JavaScript | `console.log("Hello", 42);` |
+| Tcl | `puts "Hello"` |
+
+BASIC, AWK, and Lisp have native output syntax, but their current output implementation is not mapped to ConsoleCore. They do not require selecting this shared core for their own output statements.
+
+## CryptoCore
+
+Text conveniences return temporary strings; copy a result before another call to the same convenience wrapper. The buffer APIs are preferred for binary data. These functions are hashes/encodings, not encryption or password hashing.
+
+```basic
+PRINT SHA256$("hello")
+PRINT BASE64$("hello")
+PRINT HEX$("hello")
+```
+
+```pascal
+writeln(Sha256('hello'));
+writeln(Base64Encode('hello'));
+writeln(HexEncode('hello'));
+```
+
+```plm
+DECLARE digest(65) BYTE;
+DECLARE status INTEGER;
+DO;
+    status := CRYPTO_SHA256("hello", 5, digest, 65);
+END;
+```
+
+```modula2
+MODULE RuntimeExample;
+IMPORT InOut;
+TYPE DigestBuffer = ARRAY [0..64] OF CHAR;
+VAR Digest: DigestBuffer;
+    Status: INTEGER;
+BEGIN
+  Status := CRYPTO_SHA256("hello", 5, Digest, 65);
+  InOut.WriteString("SHA-256 computed");
+  InOut.WriteLn;
+END RuntimeExample.
+```
+
+```ratfor
+unsigned char input[] = "hello";
+char digest[65];
+int ok;
+ok = CRYPTO_SHA256(input, 5, digest, sizeof digest);
+```
+
+```c
+char digest[65];
+int ok = rb_crypto_sha256((const unsigned char *)"hello", 5, digest, sizeof digest);
+```
+
+C can also use the text convenience `rb_crypto_sha256_text("hello")`. PL/M and Modula-2 map SHA-1/SHA-224, Base64, hex, and CRC-32 using the same buffer-oriented intrinsic signatures.
+
+## CsvCore
+
+CsvCore's parsing and writing functions are currently C APIs. The SQL frontend has a separate native `STREAM`/`SELECT` pipeline syntax and does not call `rb_csv_*`.
+
+```c
+char record[] = "Ada,42";
+char *fields[2];
+int count = rb_csv_parse(record, ',', fields, 2);
+if (count == 2) {
+    rb_csv_write_field(fields[0], ',');
+    rb_csv_write_delimiter(',');
+    rb_csv_write_field(fields[1], ',');
+    rb_csv_write_newline();
+}
+```
+
+SQL source uses the pipeline syntax instead:
+
+```sql
+STREAM people FROM STDIN FORMAT CSV HEADER (name TEXT, age INTEGER);
+SELECT name, age FROM people TO STDOUT FORMAT CSV HEADER;
+```
+
+## DateTimeCore
+
+Epoch values are seconds since 1970-01-01 UTC. BASIC and Pascal provide formatting conveniences; the PL/M and Modula-2 intrinsic currently exposes the current epoch only.
+
+```basic
+PRINT DATEFORMAT$(DATETIME(), "%Y-%m-%d", 1)
+```
+
+```pascal
+writeln(DateTimeFormat(DateTimeNow(), '%Y-%m-%d', 1));
+```
+
+```plm
+DECLARE now REAL;
+DO;
+    now := DATETIME_NOW();
+    PRINT("UTC epoch seconds: ", now);
+END;
+```
+
+```modula2
+MODULE RuntimeExample;
+IMPORT InOut, RealInOut;
+VAR Now: REAL;
+BEGIN
+  Now := DATETIME_NOW();
+  RealInOut.WriteReal(Now);
+  InOut.WriteLn;
+END RuntimeExample.
+```
+
+```ratfor
+double now;
+char stamp[32];
+now = DATETIME_NOW();
+if (DATETIME_FORMAT(now, "%Y-%m-%d", stamp, sizeof stamp, 1)) {
+    rb_console_write_text(stamp);
+    rb_console_newline();
+}
+```
+
+```c
+double now = rb_datetime_now();
+char stamp[32];
+if (rb_datetime_format(now, "%Y-%m-%d", stamp, sizeof stamp, 1)) {
+    rb_console_write_text(stamp);
+    rb_console_newline();
+}
+```
+
+This C fragment also uses ConsoleCore; select both cores. C can also call `rb_datetime_parse_iso8601(text, &epoch)`, `rb_time_sleep_ms(milliseconds)`, and `rb_time_elapsed_ms()`; these lower-level APIs do not have native bindings in the other listed frontends.
+
+## FileCore
+
+FileCore's channel API is currently available to direct C source. The SQL pipeline can read a named file using its legacy `STREAM` form; the stdin form does not close or consume ownership of stdin. The C example also uses ConsoleCore, so select both cores.
+
+```c
+char line[256];
+if (rb_file_open(1, "notes.txt", "I")) {
+    while (rb_file_read_line(1, line, sizeof line)) {
+        rb_console_write_text(line);
+        rb_console_newline();
+    }
+    (void)rb_file_close(1);
+}
+```
+
+```sql
+STREAM sales (region TEXT, amount REAL) FROM "sales.csv" FORMAT CSV HEADER;
+SELECT region, SUM(amount) AS total FROM sales GROUP BY region;
+```
+
+BASIC's `OPEN`/`CLOSE` and file-print statements use its compatibility runtime, not FileCore.
+
+## GraphicsCore
+
+GraphicsCore currently exposes its drawing API to C source. The call sequence is initialize, draw, present, wait for window close, then release resources.
+
+```c
+if (rb_graphics_init()) {
+    rb_graphics_clear(0);
+    rb_graphics_line(0, 0, 200, 120, 15);
+    rb_graphics_present();
+    rb_graphics_wait();
+    rb_graphics_close();
+}
+```
+
+BASIC graphics commands are a separate compatibility implementation and do not map to GraphicsCore.
+
+## JsonCore
+
+BASIC and Pascal provide string-oriented builtins. PL/M, Modula-2, and RATFOR use bounded output buffers and return a status value. JSON strings and buffers must remain within their declared capacities.
+
+```basic
+LET document$ = JSONLOAD$("settings.json")
+PRINT JSONGET$(document$, "user")
+PRINT JSONENCODE$("a string with ""quotes""")
+```
+
+```pascal
+writeln(JsonGet(JsonLoad('settings.json'), 'user'));
+writeln(JsonEncode('a string with "quotes"'));
+```
+
+```plm
+DECLARE document(512) BYTE;
+DECLARE user(128) BYTE;
+DECLARE status INTEGER;
+DO;
+    status := JSON_READ_FILE("settings.json", document, 512);
+    status := JSON_GET_STRING(document, "user", user, 128);
+END;
+```
+
+```modula2
+MODULE RuntimeExample;
+TYPE DocumentBuffer = ARRAY [0..511] OF CHAR;
+     UserBuffer = ARRAY [0..127] OF CHAR;
+VAR Document: DocumentBuffer;
+    User: UserBuffer;
+    Status: INTEGER;
+BEGIN
+  Status := JSON_READ_FILE("settings.json", Document, 512);
+  Status := JSON_GET_STRING(Document, "user", User, 128);
+END RuntimeExample.
+```
+
+```ratfor
+char document[512];
+char user[128];
+int ok;
+ok = JSON_READ_FILE("settings.json", document, sizeof document);
+if (ok) ok = JSON_GET_STRING(document, "user", user, sizeof user);
+```
+
+```c
+char document[512];
+char user[128];
+if (rb_json_read_file("settings.json", document, sizeof document) &&
+    rb_json_get_string(document, "user", user, sizeof user)) {
+    rb_console_write_text(user);
+    rb_console_newline();
+}
+```
+
+This C fragment also uses ConsoleCore; select both cores. `JSON_WRITE_FILE`/`JSON_WRITE_STRING_FILE` write files; BASIC's `JSONWRITE(path,json)` and Pascal's `JsonWrite(path,json)` provide the string convenience form.
+
+## MathCore
+
+BASIC and Pascal map their documented math names to MathCore. Modula-2 imports `MathLib0`; C can call the API directly.
+
+```basic
+PRINT SQR(81) + SIN(0.5)
+```
+
+```pascal
+writeln(sqrt(81) + sin(0.5));
+```
+
+```modula2
+MODULE RuntimeExample;
+IMPORT InOut, MathLib0, RealInOut;
+VAR Value: REAL;
+BEGIN
+  Value := MathLib0.Sqrt(81.0) + MathLib0.Sin(0.5);
+  InOut.WriteString("result: ");
+  RealInOut.WriteReal(Value);
+  InOut.WriteLn;
+END RuntimeExample.
+```
+
+```c
+double value = rb_math_sqrt(81.0) + rb_math_sin(0.5);
+```
+
+Angles passed to trigonometric functions are radians. The remaining language cores use their language-defined arithmetic and do not currently map math intrinsics to MathCore.
+
+## SQLiteCore
+
+SQLiteCore currently has a C API only. `SqlCore` is not a native SQL-to-SQLite frontend: it compiles its bounded stream/query language into C loops and does not require the SQLite amalgamation.
+
+```c
+if (!rb_sqlite_open("sample.db")) return 1;
+if (rb_sqlite_exec("CREATE TABLE IF NOT EXISTS items(name TEXT);") != SQLITE_OK) return 2;
+if (rb_sqlite_query("SELECT name FROM items;") != SQLITE_OK) return 3;
+return rb_sqlite_close() == SQLITE_OK ? 0 : 4;
+```
+
+Avoid concatenating untrusted values into SQL; this wrapper does not bind parameters.

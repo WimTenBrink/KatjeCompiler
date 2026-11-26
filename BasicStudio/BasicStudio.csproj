@@ -1,0 +1,93 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>Resources\appicon.ico</ApplicationIcon>
+    <AssemblyName>KatjeCompiler</AssemblyName>
+    <RootNamespace>KatjeCompiler</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\KatjeShared\Katje.Shared\Katje.Shared.csproj" />
+    <ProjectReference Include="..\..\KatjeShared\Desktop.Documents.FileBrowser\Desktop.Documents.FileBrowser.csproj" />
+    <ProjectReference Include="..\CompilerCore\CompilerCore.csproj" />
+    <ProjectReference Include="..\LanguageCore\LanguageCore.csproj" />
+    <ProjectReference Include="..\Core\RuntimeCore\RuntimeCore.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FastColoredTextBox.NET10" Version="2.16.26.9180" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="README.md" />
+    <None Include="BASIC_SPEC.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="KatjeCompiler.md" />
+    <None Include="..\Core\README.md" Link="Core\README.md" />
+    <None Include="..\CompilerCore\README.md" Link="Core\CompilerCore\README.md" />
+    <None Include="..\LanguageCore\README.md" Link="Core\LanguageCore\README.md" />
+    <None Include="..\Core\RuntimeCore\README.md" Link="Core\RuntimeCore\README.md" />
+    <None Include="..\Core\LanguageCoreIdeas.md" Link="Core\LanguageCoreIdeas.md" />
+    <None Include="..\Core\MathCore\README.md" Link="Core\MathCore\README.md" />
+    <None Include="..\Core\MathCore\Manual.md" Link="Core\MathCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Core\ConsoleCore\README.md" Link="Core\ConsoleCore\README.md" />
+    <None Include="..\Core\ConsoleCore\Manual.md" Link="Core\ConsoleCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Core\GraphicsCore\README.md" Link="Core\GraphicsCore\README.md" />
+    <None Include="..\Core\GraphicsCore\Manual.md" Link="Core\GraphicsCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Core\SQLiteCore\README.md" Link="Core\SQLiteCore\README.md" />
+    <None Include="..\Core\SQLiteCore\Manual.md" Link="Core\SQLiteCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Core\FileCore\README.md" Link="Core\FileCore\README.md" />
+    <None Include="..\Core\FileCore\Manual.md" Link="Core\FileCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Core\ArgumentsCore\README.md" Link="Core\ArgumentsCore\README.md" />
+    <None Include="..\Core\ArgumentsCore\Manual.md" Link="Core\ArgumentsCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Core\CsvCore\README.md" Link="Core\CsvCore\README.md" />
+    <None Include="..\Core\CsvCore\Manual.md" Link="Core\CsvCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Core\JsonCore\README.md" Link="Core\JsonCore\README.md" />
+    <None Include="..\Core\JsonCore\Manual.md" Link="Core\JsonCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Core\DateTimeCore\README.md" Link="Core\DateTimeCore\README.md" />
+    <None Include="..\Core\DateTimeCore\Manual.md" Link="Core\DateTimeCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Core\CryptoCore\README.md" Link="Core\CryptoCore\README.md" />
+    <None Include="..\Core\CryptoCore\Manual.md" Link="Core\CryptoCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\BasicCore\README.md" Link="Core\BasicCore\README.md" />
+    <None Include="..\BasicCore\Manual.md" Link="Core\BasicCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\CCore\README.md" Link="Core\CCore\README.md" />
+    <None Include="..\CCore\Manual.md" Link="Core\CCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\PascalCore\README.md" Link="Core\PascalCore\README.md" />
+    <None Include="..\PascalCore\Manual.md" Link="Core\PascalCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Fortran77Core\README.md" Link="Core\Fortran77Core\README.md" />
+    <None Include="..\Fortran77Core\Manual.md" Link="Core\Fortran77Core\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Algol60Core\README.md" Link="Core\Algol60Core\README.md" />
+    <None Include="..\Algol60Core\Manual.md" Link="Core\Algol60Core\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\ForthCore\README.md" Link="Core\ForthCore\README.md" />
+    <None Include="..\ForthCore\Manual.md" Link="Core\ForthCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\BCore\README.md" Link="Core\BCore\README.md" />
+    <None Include="..\BCore\Manual.md" Link="Core\BCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\BcplCore\README.md" Link="Core\BcplCore\README.md" />
+    <None Include="..\BcplCore\Manual.md" Link="Core\BcplCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\AwkCore\README.md" Link="Core\AwkCore\README.md" />
+    <None Include="..\AwkCore\Manual.md" Link="Core\AwkCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\LispCore\README.md" Link="Core\LispCore\README.md" />
+    <None Include="..\LispCore\Manual.md" Link="Core\LispCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\CobolCore\README.md" Link="Core\CobolCore\README.md" />
+    <None Include="..\CobolCore\Manual.md" Link="Core\CobolCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\PlmCore\README.md" Link="Core\PlmCore\README.md" />
+    <None Include="..\PlmCore\Manual.md" Link="Core\PlmCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Modula2Core\README.md" Link="Core\Modula2Core\README.md" />
+    <None Include="..\Modula2Core\Manual.md" Link="Core\Modula2Core\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\SqlCore\README.md" Link="Core\SqlCore\README.md" />
+    <None Include="..\SqlCore\Manual.md" Link="Core\SqlCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\RatforCore\README.md" Link="Core\RatforCore\README.md" />
+    <None Include="..\RatforCore\Manual.md" Link="Core\RatforCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\JavaScriptCore\README.md" Link="Core\JavaScriptCore\README.md" />
+    <None Include="..\JavaScriptCore\Manual.md" Link="Core\JavaScriptCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TclCore\README.md" Link="Core\TclCore\README.md" />
+    <None Include="..\TclCore\Manual.md" Link="Core\TclCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\LuaCore\README.md" Link="Core\LuaCore\README.md" />
+    <None Include="..\LuaCore\Manual.md" Link="Core\LuaCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\RexxCore\README.md" Link="Core\RexxCore\README.md" />
+    <None Include="..\RexxCore\Manual.md" Link="Core\RexxCore\Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Publish-KatjeCompiler.ps1" Link="Publish-KatjeCompiler.ps1" />
+  </ItemGroup>
+</Project>

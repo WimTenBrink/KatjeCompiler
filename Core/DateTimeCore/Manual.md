@@ -1,0 +1,3 @@
+# DateTimeCore
+
+Enable the `datetime` runtime core for `rb_datetime_now()`, `rb_datetime_format(epoch, format, buffer, capacity, utc)`, and `rb_datetime_parse_iso8601(text, &epoch)`. The portable aliases `rb_time_unix()`, `rb_time_iso8601()`, `rb_time_sleep_ms(milliseconds)`, and `rb_time_elapsed_ms()` provide UTC epoch seconds, an ISO-8601 UTC timestamp, millisecond sleep, and elapsed monotonic milliseconds. Epoch values are seconds since 1970-01-01 UTC. Formatting uses the C library `strftime` format. Parsing accepts ISO-8601 calendar dates and timestamps with `Z` or numeric offsets. See [native-language examples](../RuntimeCore/LanguageExamples.md#datetimecore) for the current BASIC, Pascal, PL/M, Modula-2, RATFOR, and C mappings.

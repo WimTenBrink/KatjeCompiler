@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LanguageCore\LanguageCore.csproj" />
+    <ProjectReference Include="..\Core\RuntimeCore\RuntimeCore.csproj" />
+    <ProjectReference Include="..\BasicCore\BasicCore.csproj" />
+    <ProjectReference Include="..\CCore\CCore.csproj" />
+    <ProjectReference Include="..\PascalCore\PascalCore.csproj" />
+    <ProjectReference Include="..\Fortran77Core\Fortran77Core.csproj" />
+    <ProjectReference Include="..\Algol60Core\Algol60Core.csproj" />
+    <ProjectReference Include="..\ForthCore\ForthCore.csproj" />
+    <ProjectReference Include="..\BCore\BCore.csproj" />
+    <ProjectReference Include="..\BcplCore\BcplCore.csproj" />
+    <ProjectReference Include="..\AwkCore\AwkCore.csproj" />
+    <ProjectReference Include="..\LispCore\LispCore.csproj" />
+    <ProjectReference Include="..\CobolCore\CobolCore.csproj" />
+    <ProjectReference Include="..\PlmCore\PlmCore.csproj" />
+    <ProjectReference Include="..\Modula2Core\Modula2Core.csproj" />
+    <ProjectReference Include="..\SqlCore\SqlCore.csproj" />
+    <ProjectReference Include="..\RatforCore\RatforCore.csproj" />
+    <ProjectReference Include="..\JavaScriptCore\JavaScriptCore.csproj" />
+    <ProjectReference Include="..\LuaCore\LuaCore.csproj" />
+    <ProjectReference Include="..\RexxCore\RexxCore.csproj" />
+    <ProjectReference Include="..\TclCore\TclCore.csproj" />
+    <ProjectReference Include="..\Core\ArgumentsCore\ArgumentsCore.csproj" />
+    <ProjectReference Include="..\Core\ConsoleCore\ConsoleCore.csproj" />
+    <ProjectReference Include="..\Core\CryptoCore\CryptoCore.csproj" />
+    <ProjectReference Include="..\Core\CsvCore\CsvCore.csproj" />
+    <ProjectReference Include="..\Core\DateTimeCore\DateTimeCore.csproj" />
+    <ProjectReference Include="..\Core\FileCore\FileCore.csproj" />
+    <ProjectReference Include="..\Core\GraphicsCore\GraphicsCore.csproj" />
+    <ProjectReference Include="..\Core\JsonCore\JsonCore.csproj" />
+    <ProjectReference Include="..\Core\MathCore\MathCore.csproj" />
+    <ProjectReference Include="..\Core\SQLiteCore\SQLiteCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\IntegersCore\IntegersCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\FloatingPointCore\FloatingPointCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\BooleansCore\BooleansCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\StringsCore\StringsCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\RegexCore\RegexCore.csproj" />
+  </ItemGroup>
+</Project>

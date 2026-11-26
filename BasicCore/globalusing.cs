@@ -1,0 +1,11 @@
+global using System.Collections.ObjectModel;
+global using System.Diagnostics;
+global using System.Globalization;
+global using System.Reflection;
+global using System.Text;
+global using System.Text.RegularExpressions;
+global using LanguageCore;
+global using KatjeCompiler.Core.CodeGen;
+global using KatjeCompiler.Core.Lexing;
+global using KatjeCompiler.Core.Parsing;
+global using KatjeCompiler.Core.Syntax;

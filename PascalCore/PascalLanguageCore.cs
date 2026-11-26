@@ -1,0 +1,874 @@
+namespace PascalCore;
+
+public sealed class PascalLanguageCore : ILanguageCore
+{
+    private static readonly string[] Words = [
+        "program", "const", "type", "record", "var", "begin", "end", "integer", "shortint", "smallint", "longint", "int64", "byte", "word", "cardinal", "longword", "qword", "uint64", "single", "real", "double", "extended", "boolean", "char", "string", "true", "false", "if", "then", "else", "for", "to", "downto", "do", "while", "repeat", "until", "write", "writeln", "read", "readln", "halt", "exit", "procedure", "function", "div", "mod", "and", "or", "not", "sin", "cos", "tan", "arctan", "arcsin", "arccos", "sqrt", "sqr", "power", "pow", "ln", "log", "exp", "abs", "floor", "ceil", "round", "trunc", "pi", "ParamCount", "ParamStr", "JsonLoad", "JsonGet", "JsonEncode", "JsonWrite", "DateTimeNow", "DateTimeFormat", "Sha1", "Sha256", "Base64Encode", "Base64Decode", "HexEncode", "HexDecode", "Crc32", "EXIT_SUCCESS", "EXIT_FAILURE"
+    ];
+    private static readonly SyntaxHighlightingRule[] Rules = [
+        new(@"\b(program|const|type|record|var|begin|end|if|then|else|for|to|downto|do|while|repeat|until|procedure|function|halt|exit|div|mod|and|or|not)\b", SyntaxTokenCategory.Keyword),
+        new(@"\b(integer|shortint|smallint|longint|int64|byte|word|cardinal|longword|qword|uint64|single|real|double|extended|boolean|char|string)\b", SyntaxTokenCategory.Type),
+        new(@"\b(sin|cos|tan|arctan|arcsin|arccos|atan|asin|acos|sqrt|sqr|power|pow|ln|log|exp|abs|floor|ceil|round|trunc|write|writeln|read|readln)\b", SyntaxTokenCategory.Function),
+        new(@"\b[0-9]+(\.[0-9]*)?([eE][+-]?[0-9]+)?\b", SyntaxTokenCategory.Number),
+        new("'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"", SyntaxTokenCategory.String),
+        new(@"\{[^}]*\}|\(\*[\s\S]*?\*\)|//.*", SyntaxTokenCategory.Comment)
+    ];
+
+    public string Id => "pascal";
+    public string Name => "Classic Pascal";
+    public IReadOnlyList<string> SourceExtensions => [".pas"];
+    public IReadOnlyList<string> CompletionWords => Words;
+    public IReadOnlyList<SyntaxHighlightingRule> HighlightingRules => Rules;
+
+    public string GenerateC(string source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return new Translator(source).Translate();
+    }
+
+    public string GetManualMarkdown()
+    {
+        using Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("PascalCore.Manual.md")
+            ?? throw new InvalidOperationException("The Classic Pascal language manual resource is missing.");
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return reader.ReadToEnd();
+    }
+
+    private enum TokenKind { Identifier, Number, String, Symbol, End }
+    private readonly record struct Token(TokenKind Kind, string Text, int Line, int Column);
+    private readonly record struct Expression(string Code, bool IsString = false);
+    private sealed record Variable(string Name, string Type, bool IsString, string? RecordTypeName = null);
+    private sealed record RecordType(string Name, IReadOnlyDictionary<string, Variable> Fields);
+    private sealed record Routine(string Name, bool IsProcedure, string ReturnType, IReadOnlyList<Variable> Parameters);
+
+    private sealed class Translator
+    {
+        private readonly string _source;
+        private readonly List<Token> _tokens = [];
+        private List<Variable> _variables = [];
+        private List<Variable> _globalVariables = [];
+        private HashSet<string> _variableNames = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _constants = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<string> _constantDefinitions = [];
+        private readonly Dictionary<string, RecordType> _recordTypes = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<string> _typeDefinitions = [];
+        private readonly Dictionary<string, Routine> _routines = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<string> _routinePrototypes = [];
+        private readonly StringBuilder _routineDefinitions = new();
+        private readonly HashSet<string> _requiredHeaders = new(StringComparer.Ordinal);
+        private StringBuilder _body = new();
+        private string? _currentFunctionName;
+        private string? _currentFunctionReturnType;
+        private int _position;
+        private int _indent = 1;
+        private int _temporaryIndex;
+        private bool _usesConcat;
+        private bool _usesPi;
+
+        public Translator(string source)
+        {
+            _source = source;
+            Scan();
+        }
+
+        public string Translate()
+        {
+            if (MatchWord("program"))
+            {
+                Consume(TokenKind.Identifier, "Expected a program name after PROGRAM.");
+                ConsumeSymbol(";", "Expected ';' after the program heading.");
+            }
+            ParseConstants();
+            ParseTypes();
+            ParseVariables();
+            _globalVariables = _variables.ToList();
+            ParseRoutines();
+            ConsumeWord("begin", "Expected BEGIN to start the program body.");
+            ParseStatementList("end");
+            ConsumeWord("end", "Expected END to close the program body.");
+            ConsumeSymbol(".", "Expected '.' after the program's final END.");
+            if (Current.Kind != TokenKind.End) Error("Unexpected text after the final period.", Current);
+
+            var output = new StringBuilder();
+            output.AppendLine("/* Generated by the KatjeCompiler Classic Pascal translator. */");
+            _requiredHeaders.Add("stdlib.h");
+            foreach (string header in new[] { "stdio.h", "stdlib.h", "errno.h", "string.h", "stdint.h" })
+                if (_requiredHeaders.Contains(header)) output.AppendLine($"#include <{header}>");
+            if (_usesPi) output.AppendLine("#define PASCAL_PI 3.14159265358979323846");
+            foreach (string typeDefinition in _typeDefinitions) output.AppendLine(typeDefinition);
+            foreach (string constantDefinition in _constantDefinitions) output.AppendLine(constantDefinition);
+            foreach (Variable variable in _variables)
+                output.AppendLine(variable.IsString ? $"static char {variable.Name}[1024] = {{0}};" : variable.RecordTypeName is not null
+                    ? $"static {variable.Type} {variable.Name} = {{0}};" : $"static {variable.Type} {variable.Name} = 0;");
+            if (_usesConcat)
+            {
+                output.AppendLine("static char __pascal_concat_buffers[16][4096];");
+                output.AppendLine("static unsigned __pascal_concat_index;");
+                output.AppendLine("static const char *__pascal_concat(const char *a, const char *b) {");
+                output.AppendLine("    char *buffer = __pascal_concat_buffers[__pascal_concat_index++ % 16];");
+                output.AppendLine("    snprintf(buffer, sizeof __pascal_concat_buffers[0], \"%s%s\", a, b);");
+                output.AppendLine("    return buffer;");
+                output.AppendLine("}");
+            }
+            foreach (string prototype in _routinePrototypes) output.AppendLine(prototype);
+            output.Append(_routineDefinitions);
+            output.AppendLine("int main(void) {");
+            output.Append(_body);
+            output.AppendLine("    return EXIT_SUCCESS;");
+            output.AppendLine("}");
+            return output.ToString();
+        }
+
+        private void ParseConstants()
+        {
+            if (!MatchWord("const")) return;
+            while (Current.Kind == TokenKind.Identifier && !IsWord("type") && !IsWord("var") && !IsWord("procedure") && !IsWord("function") && !IsWord("begin"))
+            {
+                Token name = Advance();
+                if (!_constants.TryAdd(name.Text, name.Text)) Error($"Duplicate constant '{name.Text}'.", name);
+                ConsumeSymbol("=", "Expected '=' in constant declaration.");
+                Expression value = ParseExpression();
+                ConsumeSymbol(";", "Expected ';' after constant declaration.");
+                string declaration = value.IsString ? $"static const char *{name.Text} = {value.Code};" : $"static const double {name.Text} = {value.Code};";
+                _constantDefinitions.Add(declaration);
+            }
+        }
+
+        private void ParseVariables()
+        {
+            if (!MatchWord("var")) return;
+            while (Current.Kind == TokenKind.Identifier && !IsWord("begin") && !IsWord("procedure") && !IsWord("function"))
+            {
+                var names = new List<Token> { Advance() };
+                while (MatchSymbol(",")) names.Add(Consume(TokenKind.Identifier, "Expected a variable name after ','."));
+                ConsumeSymbol(":", "Expected ':' before the variable type.");
+                Token typeToken = Consume(TokenKind.Identifier, "Expected a supported variable type.");
+                string type = ParseType(typeToken);
+                ConsumeSymbol(";", "Expected ';' after variable declaration.");
+                foreach (Token name in names)
+                {
+                    if (!_variableNames.Add(name.Text)) Error($"Duplicate variable '{name.Text}'.", name);
+                    string? recordTypeName = _recordTypes.Values.FirstOrDefault(record => record.Name == type)?.Name;
+                    _variables.Add(new Variable(name.Text, type, type == "string", recordTypeName));
+                }
+            }
+        }
+
+        private void ParseTypes()
+        {
+            if (!MatchWord("type")) return;
+            while (Current.Kind == TokenKind.Identifier && !IsWord("var") && !IsWord("procedure") && !IsWord("function") && !IsWord("begin"))
+            {
+                Token typeName = Advance();
+                if (_recordTypes.ContainsKey(typeName.Text)) Error($"Duplicate type '{typeName.Text}'.", typeName);
+                ConsumeSymbol("=", "Expected '=' in type declaration.");
+                ConsumeWord("record", "Only RECORD type declarations are supported.");
+                var fields = new Dictionary<string, Variable>(StringComparer.OrdinalIgnoreCase);
+                var definitions = new List<string>();
+                while (!IsWord("end") && Current.Kind != TokenKind.End)
+                {
+                    var names = new List<Token> { Consume(TokenKind.Identifier, "Expected a record field name.") };
+                    while (MatchSymbol(",")) names.Add(Consume(TokenKind.Identifier, "Expected a field name after ','."));
+                    ConsumeSymbol(":", "Expected ':' before the record field type.");
+                    Token fieldTypeToken = Consume(TokenKind.Identifier, "Expected a supported record field type.");
+                    string fieldType = ParseType(fieldTypeToken);
+                    foreach (Token fieldName in names)
+                    {
+                        if (!fields.TryAdd(fieldName.Text, new Variable(fieldName.Text, fieldType, fieldType == "string")))
+                            Error($"Duplicate record field '{fieldName.Text}'.", fieldName);
+                        definitions.Add(fieldType == "string" ? $"char {fieldName.Text}[1024];" : $"{fieldType} {fieldName.Text};");
+                    }
+                    ConsumeSymbol(";", "Expected ';' after record field declaration.");
+                }
+                ConsumeWord("end", "Expected END to close the record type.");
+                ConsumeSymbol(";", "Expected ';' after record type declaration.");
+                string cType = "pascal_type_" + typeName.Text.ToLowerInvariant();
+                _recordTypes.Add(typeName.Text, new RecordType(cType, fields));
+                _typeDefinitions.Add($"typedef struct {{ {string.Join(" ", definitions)} }} {cType};");
+            }
+        }
+
+        private string ParseType(Token typeToken)
+        {
+            string basicType = typeToken.Text.ToLowerInvariant() switch
+            {
+                "integer" => "int",
+                "shortint" => "int8_t",
+                "smallint" => "int16_t",
+                "longint" => "int32_t",
+                "int64" or "integer64" => "int64_t",
+                "byte" => "uint8_t",
+                "word" => "uint16_t",
+                "cardinal" or "longword" => "uint32_t",
+                "qword" or "uint64" => "uint64_t",
+                "single" => "float",
+                "real" or "double" or "extended" => "double",
+                "boolean" => "int",
+                "char" => "char",
+                "string" => "string",
+                _ => string.Empty
+            };
+            if (basicType.Length > 0)
+            {
+                if (basicType.EndsWith("_t", StringComparison.Ordinal)) _requiredHeaders.Add("stdint.h");
+                return basicType;
+            }
+            return _recordTypes.TryGetValue(typeToken.Text, out RecordType? record)
+                ? record.Name
+                : throw ErrorException($"Unsupported Pascal type '{typeToken.Text}'. Supported types are integer, real, double, boolean, char, string, and declared record types.", typeToken);
+        }
+
+        private void ParseRoutines()
+        {
+            while (IsWord("procedure") || IsWord("function"))
+            {
+                bool isProcedure = MatchWord("procedure");
+                if (!isProcedure) ConsumeWord("function", "Expected FUNCTION or PROCEDURE.");
+                Token name = Consume(TokenKind.Identifier, "Expected a routine name.");
+                var parameters = new List<Variable>();
+                var parameterDeclarations = new List<string>();
+                if (MatchSymbol("("))
+                {
+                    while (!CheckSymbol(")"))
+                    {
+                        var names = new List<Token> { Consume(TokenKind.Identifier, "Expected a parameter name.") };
+                        while (MatchSymbol(",")) names.Add(Consume(TokenKind.Identifier, "Expected a parameter name after ','."));
+                        ConsumeSymbol(":", "Expected ':' before a parameter type.");
+                        Token typeToken = Consume(TokenKind.Identifier, "Expected a supported parameter type.");
+                        string type = ParseType(typeToken);
+                        foreach (Token parameter in names)
+                        {
+                            if (parameters.Any(item => item.Name.Equals(parameter.Text, StringComparison.OrdinalIgnoreCase)))
+                                Error($"Duplicate parameter '{parameter.Text}'.", parameter);
+                            string? recordTypeName = _recordTypes.Values.FirstOrDefault(record => record.Name == type)?.Name;
+                            parameters.Add(new Variable(parameter.Text, type, type == "string", recordTypeName));
+                            parameterDeclarations.Add(type == "string" ? $"char *{parameter.Text}" : $"{type} {parameter.Text}");
+                        }
+                        if (!MatchSymbol(";")) break;
+                    }
+                    ConsumeSymbol(")", "Expected ')' after routine parameters.");
+                }
+                string returnType = "void";
+                if (!isProcedure)
+                {
+                    ConsumeSymbol(":", "Expected ':' before the function result type.");
+                    returnType = ParseType(Consume(TokenKind.Identifier, "Expected a supported function result type."));
+                    if (returnType == "string" || _recordTypes.Values.Any(record => record.Name == returnType))
+                        Error("Function results must use a supported scalar type.", name);
+                }
+                ConsumeSymbol(";", "Expected ';' after the routine heading.");
+                string key = name.Text.ToLowerInvariant();
+                if (_routines.ContainsKey(key)) Error($"Duplicate routine '{name.Text}'.", name);
+                var routine = new Routine(name.Text, isProcedure, returnType, parameters);
+                _routines.Add(key, routine);
+                string cName = RoutineName(name.Text);
+                string signature = $"static {returnType} {cName}({(parameterDeclarations.Count == 0 ? "void" : string.Join(", ", parameterDeclarations))})";
+                _routinePrototypes.Add(signature + ";");
+
+                List<Variable> previousVariables = _variables;
+                HashSet<string> previousNames = _variableNames;
+                StringBuilder previousBody = _body;
+                string? previousFunction = _currentFunctionName;
+                string? previousReturnType = _currentFunctionReturnType;
+                _variables = parameters.ToList();
+                _variableNames = parameters.Select(parameter => parameter.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                _body = new StringBuilder();
+                _currentFunctionName = isProcedure ? null : name.Text;
+                _currentFunctionReturnType = isProcedure ? null : returnType;
+                ParseVariables();
+                string localDeclarations = string.Concat(_variables.Skip(parameters.Count).Select(variable => "    " + (variable.IsString
+                    ? $"char {variable.Name}[1024] = {{0}};" : variable.RecordTypeName is not null
+                        ? $"{variable.Type} {variable.Name} = {{0}};" : $"{variable.Type} {variable.Name} = 0;") + Environment.NewLine));
+                ConsumeWord("begin", "Expected BEGIN to start the routine body.");
+                ParseStatementList("end");
+                ConsumeWord("end", "Expected END to close the routine body.");
+                ConsumeSymbol(";", "Expected ';' after routine END.");
+                var definition = new StringBuilder(signature).AppendLine(" {").Append(localDeclarations).Append(_body);
+                definition.AppendLine(isProcedure ? "    return;" : $"    return ({returnType})0;");
+                definition.AppendLine("}");
+                _routineDefinitions.AppendLine(definition.ToString());
+                _variables = previousVariables;
+                _variableNames = previousNames;
+                _body = previousBody;
+                _currentFunctionName = previousFunction;
+                _currentFunctionReturnType = previousReturnType;
+            }
+        }
+
+        private static string RoutineName(string name) => "pascal_" + name.ToLowerInvariant();
+
+        private void ParseStatementList(string terminator)
+        {
+            while (!IsWord(terminator) && Current.Kind != TokenKind.End)
+            {
+                ParseStatement();
+                if (MatchSymbol(";")) continue;
+                if (!IsWord(terminator) && !IsWord("else") && !IsWord("until"))
+                    Error("Expected ';' between statements.", Current);
+            }
+        }
+
+        private void ParseStatement()
+        {
+            if (MatchWord("begin"))
+            {
+                ParseStatementList("end");
+                ConsumeWord("end", "Expected END to close the compound statement.");
+                return;
+            }
+            if (MatchWord("write")) { ParseWrite(newLine: false); return; }
+            if (MatchWord("writeln")) { ParseWrite(newLine: true); return; }
+            if (MatchWord("read")) { ParseRead(newLine: false); return; }
+            if (MatchWord("readln")) { ParseRead(newLine: true); return; }
+            if (MatchWord("halt") || MatchWord("exit")) { ParseProcessExit(); return; }
+            if (MatchWord("if")) { ParseIf(); return; }
+            if (MatchWord("while")) { ParseWhile(); return; }
+            if (MatchWord("repeat")) { ParseRepeat(); return; }
+            if (MatchWord("for")) { ParseFor(); return; }
+            if (Current.Kind == TokenKind.Identifier && _routines.TryGetValue(Current.Text, out Routine? routine) && routine.IsProcedure &&
+                (Peek(1).Text == "(" || Peek(1).Text is ";" or "end" or "else" or "until"))
+            {
+                Token callName = Advance();
+                IReadOnlyList<Expression> arguments = [];
+                if (MatchSymbol("(")) arguments = ParseCallArguments();
+                ValidateArguments(callName, routine, arguments);
+                Line($"{RoutineName(callName.Text)}({string.Join(", ", arguments.Select(argument => argument.Code))});");
+                return;
+            }
+            if (Current.Kind == TokenKind.Identifier && Peek(1).Text == "(")
+            {
+                Expression call = ParseExpression();
+                Line($"(void)({call.Code});");
+                return;
+            }
+            if (Current.Kind == TokenKind.Identifier) { ParseAssignment(); return; }
+            Error("Unsupported or unexpected Pascal statement.", Current);
+        }
+
+        private void ParseProcessExit()
+        {
+            Expression code = new("EXIT_SUCCESS");
+            if (MatchSymbol("("))
+            {
+                code = ParseExpression();
+                if (code.IsString) Error("A process exit code must be numeric.", Previous);
+                ConsumeSymbol(")", "Expected ')' after the process exit code.");
+            }
+            Line($"exit((int)({code.Code}));");
+        }
+
+        private void ParseAssignment()
+        {
+            Token name = Advance();
+            if (_currentFunctionName is not null && name.Text.Equals(_currentFunctionName, StringComparison.OrdinalIgnoreCase))
+            {
+                ConsumeSymbol(":=", "Expected ':=' in function result assignment.");
+                Expression result = ParseExpression();
+                if (result.IsString) Error("String function results are not supported.", name);
+                Line($"return ({_currentFunctionReturnType})({result.Code});");
+                return;
+            }
+            Variable variable = FindVariable(name);
+            string targetName = variable.Name;
+            string targetType = variable.Type;
+            bool targetIsString = variable.IsString;
+            if (MatchSymbol("."))
+            {
+                Token fieldName = Consume(TokenKind.Identifier, "Expected a record field name after '.'.");
+                RecordType? recordType = variable.RecordTypeName is null ? null : _recordTypes.Values.FirstOrDefault(record => record.Name == variable.RecordTypeName);
+                if (recordType is null) Error($"Variable '{name.Text}' is not a record.", name);
+                if (!recordType!.Fields.TryGetValue(fieldName.Text, out Variable? field)) Error($"Record type has no field '{fieldName.Text}'.", fieldName);
+                targetName += "." + fieldName.Text;
+                targetType = field!.Type;
+                targetIsString = field!.IsString;
+            }
+            if (MatchSymbol("=")) Error("Pascal assignments use ':=', not '='.", Previous);
+            ConsumeSymbol(":=", "Expected ':=' in assignment.");
+            Expression value = ParseExpression();
+            if (targetIsString)
+            {
+                if (!value.IsString) Error("String variables can only be assigned string expressions.", name);
+                _requiredHeaders.Add("stdio.h");
+                Line($"snprintf({targetName}, sizeof {targetName}, \"%s\", {value.Code});");
+            }
+            else Line($"{targetName} = ({targetType})({value.Code});");
+        }
+
+        private void ParseWrite(bool newLine)
+        {
+            if (MatchSymbol("("))
+            {
+                if (!CheckSymbol(")"))
+                {
+                    do
+                    {
+                        Expression value = ParseExpression();
+                        if (MatchSymbol(":"))
+                        {
+                            Expression width = ParseExpression();
+                            if (width.IsString) Error("A Pascal output field width must be numeric.", Previous);
+                            Expression? precision = null;
+                            if (MatchSymbol(":"))
+                            {
+                                precision = ParseExpression();
+                                if (precision.Value.IsString) Error("A Pascal output precision must be numeric.", Previous);
+                                if (value.IsString) Error("A precision specifier can only be used with a numeric output value.", Previous);
+                            }
+                            EmitFormattedOutput(value, width, precision);
+                        }
+                        else
+                        {
+                            Line(value.IsString
+                                ? $"rb_console_write_text({value.Code});"
+                                : $"rb_console_write_number((double)({value.Code}));");
+                        }
+                    } while (MatchSymbol(","));
+                }
+                ConsumeSymbol(")", "Expected ')' after output values.");
+            }
+            if (newLine) Line("rb_console_newline();");
+        }
+
+        private void EmitFormattedOutput(Expression value, Expression width, Expression? precision)
+        {
+            int index = _temporaryIndex++;
+            string widthName = $"__pascal_width_{index}";
+            string lengthName = $"__pascal_length_{index}";
+            string bufferName = $"__pascal_output_{index}";
+            string format = value.IsString ? "%*s" : precision.HasValue ? "%*.*f" : "%*g";
+            _requiredHeaders.Add("stdio.h");
+            string arguments = value.IsString
+                ? $"{widthName}, {value.Code}"
+                : precision.HasValue
+                    ? $"{widthName}, __pascal_precision_{index}, (double)({value.Code})"
+                    : $"{widthName}, (double)({value.Code})";
+            Line("{");
+            _indent++;
+            Line($"int {widthName} = (int)({width.Code});");
+            if (precision is Expression digits)
+                Line($"int __pascal_precision_{index} = (int)({digits.Code});");
+            Line($"char {bufferName}[64];");
+            Line($"int {lengthName} = snprintf({bufferName}, sizeof {bufferName}, \"{format}\", {arguments});");
+            Line($"if ({lengthName} < 0 || (size_t){lengthName} >= sizeof {bufferName}) exit(EXIT_FAILURE);");
+            Line($"rb_console_write_text({bufferName});");
+            _indent--;
+            Line("}");
+        }
+
+        private void ParseRead(bool newLine)
+        {
+            ConsumeSymbol("(", "Expected '(' before input variables.");
+            do
+            {
+                Token name = Consume(TokenKind.Identifier, "Expected a variable to read.");
+                Variable variable = FindVariable(name);
+                string targetName = variable.Name;
+                string targetType = variable.Type;
+                bool targetIsString = variable.IsString;
+                if (MatchSymbol("."))
+                {
+                    Token fieldName = Consume(TokenKind.Identifier, "Expected a record field name after '.'.");
+                    RecordType? recordType = variable.RecordTypeName is null ? null : _recordTypes.Values.FirstOrDefault(record => record.Name == variable.RecordTypeName);
+                    if (recordType is null) Error($"Variable '{name.Text}' is not a record.", name);
+                    if (!recordType!.Fields.TryGetValue(fieldName.Text, out Variable? field)) Error($"Record type has no field '{fieldName.Text}'.", fieldName);
+                    targetName += "." + fieldName.Text;
+                    targetType = field!.Type;
+                    targetIsString = field!.IsString;
+                }
+                int inputIndex = _temporaryIndex++;
+                string token = $"__pascal_input_{inputIndex}";
+                Line("{");
+                Line($"char {token}[1024];");
+                Line($"if (!rb_console_read_token({token}, sizeof {token})) exit(EXIT_FAILURE);");
+                if (targetIsString)
+                {
+                    _requiredHeaders.Add("stdio.h");
+                    Line($"snprintf({targetName}, sizeof {targetName}, \"%s\", {token});");
+                }
+                else if (targetType == "char") Line($"{targetName} = {token}[0];");
+                else
+                {
+                    _requiredHeaders.Add("stdlib.h");
+                    _requiredHeaders.Add("errno.h");
+                    string number = $"__pascal_number_{inputIndex}";
+                    string end = $"__pascal_end_{inputIndex}";
+                    Line($"char *{end} = NULL;");
+                    Line("errno = 0;");
+                    Line($"double {number} = strtod({token}, &{end});");
+                    Line($"if ({end} == {token} || *{end} != 0 || errno == ERANGE) exit(EXIT_FAILURE);");
+                    Line($"{targetName} = ({targetType}){number};");
+                }
+                Line("}");
+            } while (MatchSymbol(","));
+            ConsumeSymbol(")", "Expected ')' after input variables.");
+            if (newLine) Line("rb_console_discard_line();");
+        }
+
+        private void ParseIf()
+        {
+            Expression condition = ParseExpression();
+            ConsumeWord("then", "Expected THEN after IF condition.");
+            Line($"if ({ConditionCode(condition)}) {{");
+            _indent++;
+            ParseStatement();
+            _indent--;
+            if (MatchWord("else"))
+            {
+                Line("} else {");
+                _indent++;
+                ParseStatement();
+                _indent--;
+            }
+            Line("}");
+        }
+
+        private void ParseWhile()
+        {
+            Expression condition = ParseExpression();
+            ConsumeWord("do", "Expected DO after WHILE condition.");
+            Line($"while ({ConditionCode(condition)}) {{");
+            _indent++;
+            ParseStatement();
+            _indent--;
+            Line("}");
+        }
+
+        private void ParseRepeat()
+        {
+            Line("do {");
+            _indent++;
+            ParseStatementList("until");
+            ConsumeWord("until", "Expected UNTIL after REPEAT body.");
+            Expression condition = ParseExpression();
+            _indent--;
+            Line($"}} while (!({ConditionCode(condition)}));");
+        }
+
+        private static string ConditionCode(Expression condition)
+        {
+            string code = condition.Code.Trim();
+            while (HasRedundantOuterParentheses(code)) code = code[1..^1].Trim();
+            return code;
+        }
+
+        private static bool HasRedundantOuterParentheses(string code)
+        {
+            if (code.Length < 2 || code[0] != '(' || code[^1] != ')') return false;
+            int depth = 0;
+            char quote = '\0';
+            bool escaped = false;
+            for (int index = 0; index < code.Length; index++)
+            {
+                char current = code[index];
+                if (quote != '\0')
+                {
+                    if (escaped) escaped = false;
+                    else if (current == '\\') escaped = true;
+                    else if (current == quote) quote = '\0';
+                    continue;
+                }
+                if (current is '\"' or '\'') { quote = current; continue; }
+                if (current == '(') depth++;
+                else if (current == ')' && --depth == 0 && index < code.Length - 1) return false;
+            }
+            return depth == 0;
+        }
+
+        private void ParseFor()
+        {
+            Token name = Consume(TokenKind.Identifier, "Expected a loop variable after FOR.");
+            Variable variable = FindVariable(name);
+            if (variable.Type is not ("int" or "int8_t" or "int16_t" or "int32_t" or "int64_t" or "uint8_t" or "uint16_t" or "uint32_t" or "uint64_t"))
+                Error("A counted-loop variable must be an integer.", name);
+            ConsumeSymbol(":=", "Expected ':=' after FOR variable.");
+            Expression start = ParseExpression();
+            bool descending = MatchWord("downto");
+            if (!descending) ConsumeWord("to", "Expected TO or DOWNTO after the starting value.");
+            Expression finish = ParseExpression();
+            ConsumeWord("do", "Expected DO before the loop body.");
+            string compare = descending ? ">=" : "<=";
+            string step = descending ? "--" : "++";
+            string limit = $"__pascal_limit_{_temporaryIndex++}";
+            Line("{");
+            _indent++;
+            Line($"{variable.Type} {limit} = ({variable.Type})({finish.Code});");
+            Line($"for ({variable.Name} = (int)({start.Code}); {variable.Name} {compare} {limit}; {step}{variable.Name}) {{");
+            _indent++;
+            ParseStatement();
+            _indent--;
+            Line("}");
+            _indent--;
+            Line("}");
+        }
+
+        private Expression ParseExpression(int minimumPrecedence = 0)
+        {
+            Expression left = ParsePrefix();
+            while (TryBinaryOperator(Current, out string op, out int precedence) && precedence >= minimumPrecedence)
+            {
+                Token operation = Advance();
+                Expression right = ParseExpression(op == "^" ? precedence : precedence + 1);
+                string cOperator = op switch { "=" => "==", "<>" => "!=", "and" => "&&", "or" => "||", "div" => "/", "mod" => "%", "^" => "^", _ => op };
+                bool isString = op == "+" && (left.IsString || right.IsString);
+                if (op == "^") left = new Expression($"rb_math_power((double)({left.Code}), (double)({right.Code}))");
+                else if (isString)
+                {
+                    _usesConcat = true;
+                    _requiredHeaders.Add("stdio.h");
+                    left = new Expression($"__pascal_concat({left.Code}, {right.Code})", true);
+                }
+                else if ((op is "=" or "<>") && (left.IsString || right.IsString))
+                {
+                    _requiredHeaders.Add("string.h");
+                    left = new Expression($"(strcmp({left.Code}, {right.Code}) {cOperator} 0)");
+                }
+                else if (left.IsString || right.IsString)
+                    Error("String expressions support concatenation and equality comparisons only.", operation);
+                else left = new Expression($"({left.Code} {cOperator} {right.Code})");
+                if (operation.Kind == TokenKind.End) Error("Invalid binary operator.", operation);
+            }
+            return left;
+        }
+
+        private Expression ParsePrefix()
+        {
+            if (MatchSymbol("+")) return new Expression($"(+{ParseExpression(7).Code})");
+            if (MatchSymbol("-")) return new Expression($"(-{ParseExpression(7).Code})");
+            if (MatchWord("not")) return new Expression($"(!{ParseExpression(7).Code})");
+            if (MatchSymbol("("))
+            {
+                Expression value = ParseExpression();
+                ConsumeSymbol(")", "Expected ')' after expression.");
+                return new Expression($"({value.Code})", value.IsString);
+            }
+            if (Current.Kind == TokenKind.Number) return new Expression(Advance().Text);
+            if (Current.Kind == TokenKind.String) return new Expression(CString(Advance().Text), true);
+            Token identifier = Consume(TokenKind.Identifier, "Expected a value or expression.");
+            string lower = identifier.Text.ToLowerInvariant();
+            if (lower is "true" or "false") return new Expression(lower == "true" ? "1" : "0");
+            if (lower is "exit_success" or "exit_failure") return new Expression(lower == "exit_success" ? "EXIT_SUCCESS" : "EXIT_FAILURE");
+            if (lower == "pi")
+            {
+                _usesPi = true;
+                return new Expression("PASCAL_PI");
+            }
+            if (MatchSymbol("("))
+            {
+                IReadOnlyList<Expression> arguments = ParseCallArguments();
+                return TranslateFunction(identifier, arguments);
+            }
+            if (_constants.TryGetValue(identifier.Text, out string? constantName)) return new Expression(constantName, false);
+            Variable variable = FindVariable(identifier);
+            string valueName = variable.Name;
+            bool isString = variable.IsString;
+            if (MatchSymbol("."))
+            {
+                Token fieldName = Consume(TokenKind.Identifier, "Expected a record field name after '.'.");
+                RecordType? recordType = variable.RecordTypeName is null ? null : _recordTypes.Values.FirstOrDefault(record => record.Name == variable.RecordTypeName);
+                if (recordType is null) Error($"Variable '{identifier.Text}' is not a record.", identifier);
+                if (!recordType!.Fields.TryGetValue(fieldName.Text, out Variable? field)) Error($"Record type has no field '{fieldName.Text}'.", fieldName);
+                valueName += "." + field!.Name;
+                isString = field!.IsString;
+            }
+            return new Expression(valueName, isString);
+        }
+
+        private Expression TranslateFunction(Token function, IReadOnlyList<Expression> args)
+        {
+            string name = function.Text.ToLowerInvariant();
+            string[] values = args.Select(argument => argument.Code).ToArray();
+            string Arg(int index) => values.ElementAtOrDefault(index) ?? throw new LanguageSyntaxException(new LanguageDiagnostic($"Function '{function.Text}' is missing an argument.", function.Line, function.Column));
+            string StringArg(int index) => args.ElementAtOrDefault(index) is Expression expression && expression.IsString
+                ? expression.Code
+                : throw new LanguageSyntaxException(new LanguageDiagnostic($"Function '{function.Text}' requires a string argument at position {index + 1}.", function.Line, function.Column));
+            return name switch
+            {
+                "sin" or "cos" or "tan" or "atan" or "arctan" or "asin" or "arcsin" or "acos" or "arccos" or "sqrt" or "log" or "log10" or "ln" or "exp" or "fabs" or "floor" or "ceil" or "round" or "trunc" or "abs" when args.Count == 1 => new Expression(name switch
+                {
+                    "sin" => $"rb_math_sin({Arg(0)})",
+                    "cos" => $"rb_math_cos({Arg(0)})",
+                    "tan" => $"rb_math_tan({Arg(0)})",
+                    "arctan" or "atan" => $"rb_math_atan({Arg(0)})",
+                    "arcsin" or "asin" => $"rb_math_asin({Arg(0)})",
+                    "arccos" or "acos" => $"rb_math_acos({Arg(0)})",
+                    "sqrt" => $"rb_math_sqrt({Arg(0)})",
+                    "ln" or "log" => $"rb_math_ln({Arg(0)})",
+                    "log10" => $"rb_math_log10({Arg(0)})",
+                    "exp" => $"rb_math_exp({Arg(0)})",
+                    "fabs" or "abs" => $"rb_math_abs({Arg(0)})",
+                    "floor" => $"rb_math_floor({Arg(0)})",
+                    "ceil" => $"rb_math_ceil({Arg(0)})",
+                    "round" => $"rb_math_round({Arg(0)})",
+                    "trunc" => $"rb_math_trunc({Arg(0)})",
+                    _ => throw new UnreachableException()
+                }),
+                "sqr" when args.Count == 1 => new Expression($"rb_math_power({Arg(0)}, 2.0)"),
+                "power" or "pow" when args.Count == 2 => new Expression($"rb_math_power({Arg(0)}, {Arg(1)})"),
+                "paramcount" when args.Count == 0 => new Expression("rb_args_count()"),
+                "paramstr" when args.Count == 1 => new Expression($"rb_args_get((int)({Arg(0)}) - 1)", true),
+                "jsonload" when args.Count == 1 => new Expression($"rb_json_load({StringArg(0)})", true),
+                "jsonget" when args.Count == 2 => new Expression($"rb_json_get_text({StringArg(0)}, {StringArg(1)})", true),
+                "jsonencode" when args.Count == 1 => new Expression($"rb_json_encode({StringArg(0)})", true),
+                "jsonwrite" when args.Count == 2 => new Expression($"rb_json_save({StringArg(0)}, {StringArg(1)})"),
+                "datetimenow" when args.Count == 0 => new Expression("rb_datetime_now()"),
+                "datetimeformat" when args.Count is 2 or 3 => new Expression($"rb_datetime_format_value((double)({Arg(0)}), {StringArg(1)}, {(args.Count == 3 ? Arg(2) : "1")})", true),
+                "sha1" when args.Count == 1 => new Expression($"rb_crypto_sha1_text({StringArg(0)})", true),
+                "sha224" when args.Count == 1 => new Expression($"rb_crypto_sha224_text({StringArg(0)})", true),
+                "sha256" when args.Count == 1 => new Expression($"rb_crypto_sha256_text({StringArg(0)})", true),
+                "base64encode" when args.Count == 1 => new Expression($"rb_crypto_base64_text({StringArg(0)})", true),
+                "base64decode" when args.Count == 1 => new Expression($"rb_crypto_base64_decode_text({StringArg(0)})", true),
+                "hexencode" when args.Count == 1 => new Expression($"rb_crypto_hex_text({StringArg(0)})", true),
+                "hexdecode" when args.Count == 1 => new Expression($"rb_crypto_hex_decode_text({StringArg(0)})", true),
+                "crc32" when args.Count == 1 => new Expression($"rb_crypto_crc32_text({StringArg(0)})"),
+                _ => TranslateUserFunction(function, args)
+            };
+        }
+
+        private Expression TranslateUserFunction(Token function, IReadOnlyList<Expression> arguments)
+        {
+            if (!_routines.TryGetValue(function.Text, out Routine? routine) || routine.IsProcedure)
+                throw new LanguageSyntaxException(new LanguageDiagnostic($"Unsupported function or argument count: {function.Text}.", function.Line, function.Column));
+            ValidateArguments(function, routine, arguments);
+            return new Expression($"{RoutineName(function.Text)}({string.Join(", ", arguments.Select(argument => argument.Code))})");
+        }
+
+        private static void ValidateArguments(Token call, Routine routine, IReadOnlyList<Expression> arguments)
+        {
+            if (arguments.Count != routine.Parameters.Count)
+                throw new LanguageSyntaxException(new LanguageDiagnostic($"Routine '{routine.Name}' expects {routine.Parameters.Count} argument(s), but received {arguments.Count}.", call.Line, call.Column));
+            for (int index = 0; index < arguments.Count; index++)
+                if (routine.Parameters[index].IsString != arguments[index].IsString)
+                    throw new LanguageSyntaxException(new LanguageDiagnostic($"Argument {index + 1} of '{routine.Name}' has an incompatible type.", call.Line, call.Column));
+        }
+
+        private IReadOnlyList<Expression> ParseCallArguments()
+        {
+            var arguments = new List<Expression>();
+            if (!CheckSymbol(")")) do { arguments.Add(ParseExpression()); } while (MatchSymbol(","));
+            ConsumeSymbol(")", "Expected ')' after routine arguments.");
+            return arguments;
+        }
+
+        private Variable FindVariable(Token token)
+        {
+            Variable? variable = _variables.FirstOrDefault(item => item.Name.Equals(token.Text, StringComparison.OrdinalIgnoreCase))
+                ?? _globalVariables.FirstOrDefault(item => item.Name.Equals(token.Text, StringComparison.OrdinalIgnoreCase));
+            return variable ?? throw ErrorException($"Undeclared variable '{token.Text}'. Declare it in a VAR section before use.", token);
+        }
+
+        private void Scan()
+        {
+            int index = 0, line = 1, column = 1;
+            while (index < _source.Length)
+            {
+                char current = _source[index];
+                if (current is ' ' or '\t' or '\r') { index++; column++; continue; }
+                if (current == '\n') { index++; line++; column = 1; continue; }
+                if (current == '{') { SkipComment("}"); continue; }
+                if (current == '(' && PeekAt(index + 1) == '*') { index += 2; column += 2; SkipComment("*)"); continue; }
+                if (current == '/' && PeekAt(index + 1) == '/')
+                {
+                    while (index < _source.Length && _source[index] != '\n') { index++; column++; }
+                    continue;
+                }
+                int start = index, startColumn = column;
+                if (char.IsLetter(current) || current == '_')
+                {
+                    while (char.IsLetterOrDigit(PeekAt(index)) || PeekAt(index) == '_') { index++; column++; }
+                    Add(TokenKind.Identifier);
+                    continue;
+                }
+                if (char.IsDigit(current))
+                {
+                    while (char.IsDigit(PeekAt(index))) { index++; column++; }
+                    if (PeekAt(index) == '.' && PeekAt(index + 1) != '.') { index++; column++; while (char.IsDigit(PeekAt(index))) { index++; column++; } }
+                    if (PeekAt(index) is 'e' or 'E')
+                    {
+                        index++; column++;
+                        if (PeekAt(index) is '+' or '-') { index++; column++; }
+                        if (!char.IsDigit(PeekAt(index))) throw ErrorException("Invalid exponent in numeric literal.", new Token(TokenKind.Number, _source[start..index], line, startColumn));
+                        while (char.IsDigit(PeekAt(index))) { index++; column++; }
+                    }
+                    Add(TokenKind.Number);
+                    continue;
+                }
+                if (current == '\'')
+                {
+                    index++; column++;
+                    var value = new StringBuilder();
+                    bool closed = false;
+                    while (index < _source.Length)
+                    {
+                        char character = _source[index++]; column++;
+                        if (character == '\'')
+                        {
+                            if (PeekAt(index) == '\'') { value.Append('\''); index++; column++; continue; }
+                            closed = true; break;
+                        }
+                        if (character == '\n') { line++; column = 1; }
+                        value.Append(character);
+                    }
+                    if (!closed) throw ErrorException("Unterminated Pascal string literal.", new Token(TokenKind.String, string.Empty, line, startColumn));
+                    _tokens.Add(new Token(TokenKind.String, value.ToString(), line, startColumn));
+                    continue;
+                }
+                string symbol = current.ToString();
+                if (current == ':' && PeekAt(index + 1) == '=') symbol = ":=";
+                else if (current == '<' && PeekAt(index + 1) is '=' or '>') symbol = "<" + PeekAt(index + 1);
+                else if (current == '>' && PeekAt(index + 1) == '=') symbol = ">=";
+                index += symbol.Length; column += symbol.Length;
+                if (symbol is not (";" or "," or ":" or "." or "(" or ")" or ":=" or "=" or "+" or "-" or "*" or "/" or "^" or "<" or ">" or "<=" or ">=" or "<>"))
+                    throw ErrorException($"Unsupported character '{current}'.", new Token(TokenKind.Symbol, symbol, line, startColumn));
+                _tokens.Add(new Token(TokenKind.Symbol, symbol, line, startColumn));
+                void Add(TokenKind kind) => _tokens.Add(new Token(kind, _source[start..index], line, startColumn));
+            }
+            _tokens.Add(new Token(TokenKind.End, string.Empty, line, column));
+
+            void SkipComment(string end)
+            {
+                int openLine = line, openColumn = column;
+                while (index < _source.Length && !_source.AsSpan(index).StartsWith(end, StringComparison.Ordinal))
+                {
+                    if (_source[index++] == '\n') { line++; column = 1; } else column++;
+                }
+                if (index >= _source.Length) throw ErrorException("Unterminated comment.", new Token(TokenKind.Symbol, string.Empty, openLine, openColumn));
+                index += end.Length; column += end.Length;
+            }
+        }
+
+        private static int Precedence(string op) => op.ToLowerInvariant() switch
+        {
+            "or" => 1,
+            "and" => 2,
+            "=" or "<>" or "<" or ">" or "<=" or ">=" => 3,
+            "+" or "-" => 4,
+            "*" or "/" or "div" or "mod" => 5,
+            "^" => 6,
+            _ => -1
+        };
+
+        private static bool TryBinaryOperator(Token token, out string op, out int precedence)
+        {
+            op = token.Text;
+            precedence = token.Kind == TokenKind.Symbol || token.Kind == TokenKind.Identifier ? Precedence(token.Text) : -1;
+            return precedence >= 0;
+        }
+
+        private void Line(string text) => _body.Append(' ', _indent * 4).AppendLine(text);
+        private bool MatchWord(string word) { if (!IsWord(word)) return false; _position++; return true; }
+        private void ConsumeWord(string word, string message) { if (!MatchWord(word)) Error(message, Current); }
+        private bool IsWord(string word) => Current.Kind == TokenKind.Identifier && Current.Text.Equals(word, StringComparison.OrdinalIgnoreCase);
+        private bool MatchSymbol(string value) { if (!CheckSymbol(value)) return false; _position++; return true; }
+        private bool CheckSymbol(string value) => Current.Kind == TokenKind.Symbol && Current.Text == value;
+        private void ConsumeSymbol(string value, string message) { if (!MatchSymbol(value)) Error(message, Current); }
+        private Token Consume(TokenKind kind, string message) { if (Current.Kind != kind) Error(message, Current); return Advance(); }
+        private Token Advance() { Token token = Current; if (Current.Kind != TokenKind.End) _position++; return token; }
+        private Token Current => _tokens[Math.Min(_position, _tokens.Count - 1)];
+        private Token Previous => _tokens[Math.Max(0, _position - 1)];
+        private Token Peek(int offset) => _tokens[Math.Min(_position + offset, _tokens.Count - 1)];
+        private void Error(string message, Token token) => throw ErrorException(message, token);
+        private static LanguageSyntaxException ErrorException(string message, Token token) => new(new LanguageDiagnostic(message, token.Line, token.Column));
+        private char PeekAt(int index) => index >= 0 && index < _source.Length ? _source[index] : '\0';
+        private static string CString(string value) => "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal).Replace("\r", "\\r", StringComparison.Ordinal) + "\"";
+    }
+}

@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Katje.Dependencies'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\KatjeShared\Katje.Dependencies\Katje.Dependencies.csproj" />
+  </ItemGroup>
+</Project>

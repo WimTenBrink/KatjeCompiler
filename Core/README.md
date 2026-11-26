@@ -1,0 +1,46 @@
+# KatjeCompiler generated-program Core libraries
+
+Core libraries are runtime code generators, separate from language translators. Solution folders divide projects under `Core/Language/` and `Core/Runtime/`. `LanguageCore` and `RuntimeCore` are the merged contract/registry/composer libraries; there are no separate `LanguageCore.Abstractions` or `RuntimeCore.Abstractions` projects. Each individual `ILanguageCore` or `IRuntimeCore` implementation is in its own assembly. `CompilerCore` composes the implementations into generated C and exposes runtime language bindings to BasicStudio. Applications should reference `CompilerCore` instead of individual language and runtime projects. Project Setup intersects the active language allowlist with each runtime's binding dictionary; selections remain optional and are persisted without being silently re-enabled.
+
+| Project | Runtime APIs | Dependencies |
+|---|---|---|
+| `MathCore` | Trigonometry, square root, powers, logs, rounding, min/max, hypot, angle conversion | C math library |
+| `ConsoleCore` | Text/number output, newline, token/line and numeric input | C standard library |
+| `GraphicsCore` | Runtime screen mode, pixels, lines, BMP image draw, present and event loop | SDL2 |
+| `SQLiteCore` | Open, execute SQL, query rows, close | Official `sqlite3.c` amalgamation supplied by the user |
+| `FileCore` | Channel open/close, line read, text write, EOF | C standard library |
+| `ArgumentsCore` | Argument count/access, flag and option lookup, environment values, generated-entry initialization | C standard library |
+| `CsvCore` | RFC-4180 CSV/TSV parsing and escaped field output | C standard library |
+| `JsonCore` | Bounded JSON file input/output, nested object-path reads, string escaping, streaming object output | C standard library |
+| `DateTimeCore` | Epoch and ISO-8601 time, local/UTC formatting, sleep, high-resolution elapsed timer | C standard library / platform APIs |
+| `CryptoCore` | Base64, hex, SHA-1/SHA-224/SHA-256, CRC-32 and FNV-1a | C standard library |
+| `IntegersCore` | Signed/unsigned 64-bit parsing and formatting | C standard library |
+| `FloatingPointCore` | Validated double parsing and formatting | C standard library |
+| `BooleansCore` | Boolean parsing and stable formatting | C standard library |
+| `StringsCore` | Bounded string length, copy, concatenation, equality | C standard library |
+| `RegexCore` | Anchored prefix matching and literal substring search | C standard library |
+
+Runtime API identifiers are declared in each core's definition and its `IRuntimeCore.LanguageBindings` dictionary. The dictionary maps a language ID to a binding factory; each binding exposes methods and data types in separate name-keyed dictionaries. Method/type metadata includes descriptions, overload signatures, parameter names/types/optionality, optional return types, generated-C mappings, and feature-specific C emitters. Core dependencies are resolved before code generation; unknown IDs, dependency cycles, invalid target/mode values, and missing SQLite source fail explicitly. CompilerCore requests only referenced features and their transitive helper dependencies; includes are deduplicated. Windows uses the static CRT and MSVC COMDAT/LTCG size optimizations; Windows-hosted Linux builds use WSL Clang with static linking and section garbage collection. When SQLite is selected, its amalgamation and header are compiled into the executable with trimming defines; SQLite is not compiled for other programs. Graphics builds link SDL2.
+
+Runtime-specific language bindings record native member names, signatures, generated-C API names, and generated C types for every supported language. The [RuntimeCore API inventory](RuntimeCore/README.md) is authoritative; [LanguageExamples.md](RuntimeCore/LanguageExamples.md) and [ExamplesByLanguage.md](RuntimeCore/ExamplesByLanguage.md) provide usage examples. BASIC/Pascal expose language-specific number, boolean, string, math, and date-time mappings; Modula-2 maps MathLib0; PL/M/Modula-2/RATFOR map bounded JSON and crypto intrinsics; and procedural frontends map native console statements. C-only runtimes remain unavailable in other languages unless their binding is added. SQLCore's data pipeline remains independent of SQLiteCore.
+
+## Future runtime-core candidates
+
+| Candidate | Additional C dependency | Required design boundaries |
+|---|---|---|
+| `RegexCore` | PCRE2 or POSIX `regex.h` | UTF-8 policy, captures, matching limits, replacement behavior, and target availability |
+| `CollectionsCore` | C standard library or internal containers | Bounded capacity, ownership, key/value lifetime, iteration, and failure behavior |
+| `RandomCore` | C11 standard library or PCG implementation | Reproducible seeds, thread safety, supported integer ranges, and platform independence |
+| `StringCore` | ICU or utf8proc | UTF-8 validation, normalization, case conversion, and bounded allocation |
+| `CompressionCore` | zlib and optionally libarchive | Format support, limits, decompression bombs, and error reporting |
+| `ImageCore` | libpng, libjpeg-turbo, or stb libraries | Decoding/encoding formats, pixel ownership, bounds, and memory limits |
+| `AudioCore` | SDL_mixer, SDL audio, or libsndfile | Device availability, formats, channel limits, cancellation, and playback ownership |
+| `XmlCore` | libxml2 or expat | Secure parser settings, entity expansion limits, and namespace behavior |
+| `NetworkCore` | libcurl, plus a TLS library | HTTPS, DNS, proxy, timeout, cancellation, redirects, and credential handling |
+| `ProcessCore` | POSIX or Windows process APIs | Launch, stdin/stdout redirection, environment, exit status, and cancellation |
+| `ThreadingCore` | pthreads, Windows APIs, or C11 primitives | Thread ownership, joins, atomics, mutexes, cancellation, and queue bounds |
+| `UuidCore` | libuuid or platform APIs | UUID versions, secure randomness, parsing, and formatting |
+
+Keep these modules separate from language translators so every supported language can share the same semantics. Dependencies should remain optional and have explicit Windows/Linux setup and failure behavior.
+
+Potential future language cores include Scheme/Racket, Logo, Smalltalk, Oberon, Modula-3, Simula, Ada, Eiffel, OCaml, Haskell, Erlang, Elixir, D, Nim, Crystal, V, Seed7, Red/Rebol, J/APL/K, Icon/SNOBOL4, Prolog, BETA, Genie, and esoteric languages such as Befunge or brainfuck. Each should implement a documented bounded dialect and provide examples from the [Hello World Collection](http://helloworldcollection.de/) (plain HTTP, not secure) or [Rosetta Code](https://rosettacode.org/).

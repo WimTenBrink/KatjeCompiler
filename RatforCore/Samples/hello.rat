@@ -1,0 +1,27 @@
+define LIMIT 5
+
+double adjustment = 0.0;
+int total = 0;
+int i;
+rb_console_write_text("Enter 3 as the adjustment: ");
+if (!rb_console_read_number(&adjustment)) {
+    adjustment = 0.0;
+}
+total = (int)adjustment;
+for (i = 1; i <= LIMIT; i++) {
+    if (i .eq. 3) {
+        next
+    }
+    total += i;
+}
+
+switch (total) {
+case 12:
+    rb_console_write_text("RATFOR total = ");
+    rb_console_write_integer(total, 0);
+    rb_console_newline();
+    break;
+default:
+    rb_console_write_text("unexpected total");
+    rb_console_newline();
+}

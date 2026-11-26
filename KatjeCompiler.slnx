@@ -1,0 +1,95 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="README.md" />
+    <File Path="LICENSE" />
+    <File Path="github_copilot.md" />
+    <File Path=".github/instructions/applications.instructions.md" />
+    <File Path="Publish-KatjeCompiler.ps1" />
+    <File Path="BasicStudio/README.md" />
+    <File Path="BasicStudio/Manual.md" />
+    <File Path="BasicStudio/BASIC_SPEC.md" />
+    <File Path="BasicStudio/KatjeCompiler.md" />
+    <File Path="CompilerCore/README.md" />
+    <File Path="LanguageCore/README.md" />
+    <File Path="Core/README.md" />
+    <File Path="Core/RuntimeCore/README.md" />
+    <File Path="Core/LanguageCoreIdeas.md" />
+  </Folder>
+  <Folder Name="/Application/">
+    <Project Path="BasicStudio/BasicStudio.csproj" />
+  </Folder>
+  <Folder Name="/Compiler/">
+    <Project Path="CompilerCore/CompilerCore.csproj" />
+  </Folder>
+  <Folder Name="/Core/Language/">
+    <Project Path="Algol60Core/Algol60Core.csproj" />
+    <Project Path="AwkCore/AwkCore.csproj" />
+    <Project Path="BasicCore/BasicCore.csproj" />
+    <Project Path="BCore/BCore.csproj" />
+    <Project Path="BcplCore/BcplCore.csproj" />
+    <Project Path="CCore/CCore.csproj" />
+    <Project Path="CobolCore/CobolCore.csproj" />
+    <Project Path="ForthCore/ForthCore.csproj" />
+    <Project Path="Fortran77Core/Fortran77Core.csproj" />
+    <Project Path="JavaScriptCore/JavaScriptCore.csproj" />
+    <Project Path="LispCore/LispCore.csproj" />
+    <Project Path="LuaCore/LuaCore.csproj" />
+    <Project Path="Modula2Core/Modula2Core.csproj" />
+    <Project Path="PascalCore/PascalCore.csproj" />
+    <Project Path="PlmCore/PlmCore.csproj" />
+    <Project Path="RatforCore/RatforCore.csproj" />
+    <Project Path="RexxCore/RexxCore.csproj" />
+    <Project Path="SqlCore/SqlCore.csproj" />
+    <Project Path="TclCore/TclCore.csproj" />
+    <Project Path="LanguageCore/LanguageCore.csproj" />
+  </Folder>
+  <Folder Name="/Core/Runtime/">
+    <Project Path="Core/ArgumentsCore/ArgumentsCore.csproj" />
+    <Project Path="Core/ConsoleCore/ConsoleCore.csproj" />
+    <Project Path="Core/CryptoCore/CryptoCore.csproj" />
+    <Project Path="Core/CsvCore/CsvCore.csproj" />
+    <Project Path="Core/DateTimeCore/DateTimeCore.csproj" />
+    <Project Path="Core/FileCore/FileCore.csproj" />
+    <Project Path="Core/GraphicsCore/GraphicsCore.csproj" />
+    <Project Path="Core/JsonCore/JsonCore.csproj" />
+    <Project Path="Core/MathCore/MathCore.csproj" />
+    <Project Path="Core/SQLiteCore/SQLiteCore.csproj" />
+    <Project Path="Core/Runtime/IntegersCore/IntegersCore.csproj" />
+    <Project Path="Core/Runtime/FloatingPointCore/FloatingPointCore.csproj" />
+    <Project Path="Core/Runtime/BooleansCore/BooleansCore.csproj" />
+    <Project Path="Core/Runtime/StringsCore/StringsCore.csproj" />
+    <Project Path="Core/Runtime/RegexCore/RegexCore.csproj" />
+    <Project Path="Core/RuntimeCore/RuntimeCore.csproj" />
+  </Folder>
+  <Folder Name="/Shared Libraries/">
+    <Project Path="..\KatjeShared\Desktop.Browser\Desktop.Browser.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.Archive\Desktop.Documents.Archive.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.Audio\Desktop.Documents.Audio.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.AviVideo\Desktop.Documents.AviVideo.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.Binary\Desktop.Documents.Binary.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.Csv\Desktop.Documents.Csv.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.Database\Desktop.Documents.Database.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.FileBrowser\Desktop.Documents.FileBrowser.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.Image\Desktop.Documents.Image.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.Json\Desktop.Documents.Json.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.Markdown\Desktop.Documents.Markdown.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.OpenGL\Desktop.Documents.OpenGL.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.Pdf\Desktop.Documents.Pdf.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.RichText\Desktop.Documents.RichText.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.Text\Desktop.Documents.Text.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.Video\Desktop.Documents.Video.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Documents.Xml\Desktop.Documents.Xml.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Logging\Desktop.Logging.csproj" />
+    <Project Path="..\KatjeShared\Desktop.Security\Desktop.Security.csproj" />
+    <Project Path="..\KatjeShared\Desktop.WinForms\Desktop.WinForms.csproj" />
+    <Project Path="..\KatjeShared\Katje.Dependencies\Katje.Dependencies.csproj" />
+    <Project Path="..\KatjeShared\Katje.Shared\Katje.Shared.csproj" />
+    <Project Path="..\KatjeShared\KatjeAdmin.Core\KatjeAdmin.Core.csproj" />
+    <Project Path="..\KatjeShared\KatjeAdmin.Infrastructure\KatjeAdmin.Infrastructure.csproj" />
+    <Project Path="..\KatjeShared\Provider.Facebook\Provider.Facebook.csproj" />
+    <Project Path="..\KatjeShared\Provider.Gmail\Provider.Gmail.csproj" />
+    <Project Path="..\KatjeShared\Provider.Ziggo\Provider.Ziggo.csproj" />
+    <Project Path="..\KatjeShared\Providers.AI\Providers.AI.csproj" />
+    <Project Path="..\KatjeShared\Providers.Email\Providers.Email.csproj" />
+  </Folder>
+</Solution>

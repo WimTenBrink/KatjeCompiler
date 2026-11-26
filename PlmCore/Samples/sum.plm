@@ -1,0 +1,22 @@
+DECLARE count INTEGER;
+DECLARE index INTEGER;
+DECLARE total INTEGER;
+DECLARE values(5) BYTE;
+
+SHOW_TOTAL: PROCEDURE;
+    PRINT("Total: ", total);
+END SHOW_TOTAL;
+
+DO;
+    READ(count);
+    IF count > 0 AND count <= 5 THEN
+        total := 0;
+        DO index = 0 TO count - 1;
+            values(index) := index + 1;
+            total := total + values(index);
+        END;
+        CALL SHOW_TOTAL;
+    ELSE
+        PRINT("Count must be 1..5");
+    END;
+END;

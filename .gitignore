@@ -1,0 +1,23 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio user and cache files
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Local application data and secrets
+client_secret*.json
+vault.dat
+*.db
+*.db-shm
+*.db-wal
+window-layout.json
+session-*.log
+
+# Temporary publish artifacts
+publish/
+*.log

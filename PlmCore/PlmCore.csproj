@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LanguageCore\LanguageCore.csproj" />
+    <ProjectReference Include="..\..\KatjeShared\Katje.Dependencies\Katje.Dependencies.csproj" />
+    <EmbeddedResource Include="Manual.md" />
+    <None Include="README.md" />
+    <None Include="Manual.md" />
+    <None Include="Samples\sum.plm" />
+    <None Include="Samples\sum.generated.c" />
+    <None Include="Samples\RuntimeIntrinsics.plm" />
+    <None Include="Samples\RuntimeIntrinsics.c" />
+    <None Include="Samples\sample.json" />
+  </ItemGroup>
+</Project>
