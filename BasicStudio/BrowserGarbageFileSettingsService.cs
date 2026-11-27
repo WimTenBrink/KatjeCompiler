@@ -1,12 +1,14 @@
 namespace Browser;
 
+using KatjeCompiler.Documents;
+
 public sealed class BrowserGarbageFileSettingsService(string settingsDirectory)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private readonly string _settingsPath = Path.Combine(Path.GetFullPath(settingsDirectory), "garbage-file-rules.json");
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public async Task<IReadOnlyList<FileCleanupRule>> LoadRulesAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<KatjeCompilerFileCleanupRule>> LoadRulesAsync(CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken);
         try
@@ -14,7 +16,7 @@ public sealed class BrowserGarbageFileSettingsService(string settingsDirectory)
             if (!File.Exists(_settingsPath))
                 return DefaultRules;
             string json = await File.ReadAllTextAsync(_settingsPath, cancellationToken);
-            List<FileCleanupRule> rules = JsonSerializer.Deserialize<List<FileCleanupRule>>(json)
+            List<KatjeCompilerFileCleanupRule> rules = JsonSerializer.Deserialize<List<KatjeCompilerFileCleanupRule>>(json)
                 ?? throw new JsonException("The garbage-file rules document contains no rule list.");
             ValidateRules(rules);
             return rules;
@@ -22,10 +24,10 @@ public sealed class BrowserGarbageFileSettingsService(string settingsDirectory)
         finally { _gate.Release(); }
     }
 
-    public async Task SaveRulesAsync(IReadOnlyList<FileCleanupRule> rules, CancellationToken cancellationToken = default)
+    public async Task SaveRulesAsync(IReadOnlyList<KatjeCompilerFileCleanupRule> rules, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        FileCleanupRule[] validatedRules = rules.ToArray();
+        KatjeCompilerFileCleanupRule[] validatedRules = rules.ToArray();
         ValidateRules(validatedRules);
         await _gate.WaitAsync(cancellationToken);
         try
@@ -37,7 +39,7 @@ public sealed class BrowserGarbageFileSettingsService(string settingsDirectory)
         finally { _gate.Release(); }
     }
 
-    public static IReadOnlyList<FileCleanupRule> DefaultRules =>
+    public static IReadOnlyList<KatjeCompilerFileCleanupRule> DefaultRules =>
     [
         new("Windows thumbnail cache", "Thumbs.db"),
         new("Extended Windows thumbnail cache", "ehthumbs.db"),
@@ -48,10 +50,10 @@ public sealed class BrowserGarbageFileSettingsService(string settingsDirectory)
         new("Office temporary lock files", "~$*", Enabled: false)
     ];
 
-    private static void ValidateRules(IReadOnlyList<FileCleanupRule> rules)
+    private static void ValidateRules(IReadOnlyList<KatjeCompilerFileCleanupRule> rules)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (FileCleanupRule? rule in rules)
+        foreach (KatjeCompilerFileCleanupRule? rule in rules)
         {
             if (rule is null || string.IsNullOrWhiteSpace(rule.Name) || rule.Name.Trim().Length > 100)
                 throw new ArgumentException("Every cleanup rule needs a name of 1 to 100 characters.", nameof(rules));

@@ -1,5 +1,7 @@
 namespace Browser;
 
+using KatjeCompiler.Documents;
+
 public sealed class GarbageFileSettingsDocument : Form
 {
     private readonly BrowserGarbageFileSettingsService _settings;
@@ -9,7 +11,7 @@ public sealed class GarbageFileSettingsDocument : Form
     private readonly TextBox _pattern = new() { Width = 220, PlaceholderText = "Filename pattern, e.g. *.tmp" };
     private readonly ToolStripStatusLabel _status = new("Loading rules…") { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly List<FileCleanupRule> _rules = [];
+    private readonly List<KatjeCompilerFileCleanupRule> _rules = [];
     private bool _updatingList;
 
     public GarbageFileSettingsDocument(BrowserGarbageFileSettingsService settings, Action<Exception, string> exceptionReporter)
@@ -66,8 +68,8 @@ public sealed class GarbageFileSettingsDocument : Form
         if (_updatingList || e.Index < 0 || e.Index >= _rules.Count)
             return;
         int index = e.Index;
-        FileCleanupRule oldRule = _rules[index];
-        FileCleanupRule updated = oldRule with { Enabled = e.NewValue == CheckState.Checked };
+        KatjeCompilerFileCleanupRule oldRule = _rules[index];
+        KatjeCompilerFileCleanupRule updated = oldRule with { Enabled = e.NewValue == CheckState.Checked };
         _rules[index] = updated;
         BeginInvoke(async () =>
         {
@@ -91,7 +93,7 @@ public sealed class GarbageFileSettingsDocument : Form
     {
         try
         {
-            IReadOnlyList<FileCleanupRule> rules = await _settings.LoadRulesAsync(_lifetime.Token);
+            IReadOnlyList<KatjeCompilerFileCleanupRule> rules = await _settings.LoadRulesAsync(_lifetime.Token);
             _rules.Clear();
             _rules.AddRange(rules);
             RefreshRuleList();
@@ -109,8 +111,8 @@ public sealed class GarbageFileSettingsDocument : Form
     {
         try
         {
-            var rule = new FileCleanupRule(_name.Text.Trim(), _pattern.Text.Trim());
-            FileCleanupRule[] candidate = [.. _rules, rule];
+            var rule = new KatjeCompilerFileCleanupRule(_name.Text.Trim(), _pattern.Text.Trim());
+            KatjeCompilerFileCleanupRule[] candidate = [.. _rules, rule];
             await _settings.SaveRulesAsync(candidate, _lifetime.Token);
             _rules.Add(rule);
             RefreshRuleList(_rules.Count - 1);
@@ -132,11 +134,11 @@ public sealed class GarbageFileSettingsDocument : Form
             return;
         }
         int index = _rulesView.SelectedIndices[0];
-        FileCleanupRule oldRule = _rules[index];
+        KatjeCompilerFileCleanupRule oldRule = _rules[index];
         try
         {
-            var updated = new FileCleanupRule(_name.Text.Trim(), _pattern.Text.Trim(), oldRule.Enabled);
-            FileCleanupRule[] candidate = [.. _rules];
+            var updated = new KatjeCompilerFileCleanupRule(_name.Text.Trim(), _pattern.Text.Trim(), oldRule.Enabled);
+            KatjeCompilerFileCleanupRule[] candidate = [.. _rules];
             candidate[index] = updated;
             await _settings.SaveRulesAsync(candidate, _lifetime.Token);
             _rules[index] = updated;
@@ -159,7 +161,7 @@ public sealed class GarbageFileSettingsDocument : Form
             return;
         }
         int index = _rulesView.SelectedIndices[0];
-        List<FileCleanupRule> candidate = [.. _rules];
+        List<KatjeCompilerFileCleanupRule> candidate = [.. _rules];
         candidate.RemoveAt(index);
         try
         {
@@ -185,7 +187,7 @@ public sealed class GarbageFileSettingsDocument : Form
         {
             _rulesView.BeginUpdate();
             _rulesView.Items.Clear();
-            foreach (FileCleanupRule rule in _rules)
+            foreach (KatjeCompilerFileCleanupRule rule in _rules)
             {
                 var item = new ListViewItem(rule.Name) { Checked = rule.Enabled, Tag = rule };
                 item.SubItems.Add(rule.Pattern);
@@ -206,7 +208,7 @@ public sealed class GarbageFileSettingsDocument : Form
     {
         if (_rulesView.SelectedIndices.Count == 0)
             return;
-        FileCleanupRule rule = _rules[_rulesView.SelectedIndices[0]];
+        KatjeCompilerFileCleanupRule rule = _rules[_rulesView.SelectedIndices[0]];
         _name.Text = rule.Name;
         _pattern.Text = rule.Pattern;
     }

@@ -1,5 +1,7 @@
 namespace Browser;
 
+using KatjeCompiler.Documents;
+
 public sealed class MdiMainForm : Form
 {
     private readonly AiProviderVaultService _providerVault;
@@ -8,11 +10,11 @@ public sealed class MdiMainForm : Form
     private readonly BrowserSessionService _webBrowser;
     private readonly ApplicationLogBuffer _logs;
     private readonly WindowLayoutService _layout;
-    private readonly ISharedDocumentService _sharedDocuments;
     private readonly BasicCompilerSettingsService _compilerSettings;
     private readonly BasicProjectExamplesService _projectExamples;
     private readonly BrowserNetworkServerSettingsService _networkServerSettings;
     private readonly BrowserGarbageFileSettingsService _garbageFileSettings;
+    private readonly BrowserAiAnalysisService _browserAiAnalysis;
     private readonly string _dataDirectory = Program.GetApplicationDataDirectory(Environment.SpecialFolder.LocalApplicationData);
     private readonly string _settingsDirectory = Program.GetApplicationDataDirectory(Environment.SpecialFolder.ApplicationData);
     private ToolStripMenuItem? _saveBasicMenuItem;
@@ -24,7 +26,7 @@ public sealed class MdiMainForm : Form
     private bool _closingAfterOpenProjectsSave;
 
     public MdiMainForm(AiProviderVaultService providerVault, AiModelCatalogService catalog, AiTaskQueueService aiTasks,
-        BrowserSessionService webBrowser, ApplicationLogBuffer logs, WindowLayoutService layout, ISharedDocumentService sharedDocuments)
+        BrowserSessionService webBrowser, ApplicationLogBuffer logs, WindowLayoutService layout)
     {
         _providerVault = providerVault;
         _catalog = catalog;
@@ -32,11 +34,11 @@ public sealed class MdiMainForm : Form
         _webBrowser = webBrowser;
         _logs = logs;
         _layout = layout;
-        _sharedDocuments = sharedDocuments;
         _compilerSettings = new BasicCompilerSettingsService(_settingsDirectory);
         _projectExamples = new BasicProjectExamplesService(_settingsDirectory);
         _networkServerSettings = new BrowserNetworkServerSettingsService(_settingsDirectory);
         _garbageFileSettings = new BrowserGarbageFileSettingsService(_settingsDirectory);
+        _browserAiAnalysis = new BrowserAiAnalysisService(providerVault, catalog, aiTasks);
         Text = "KatjeCompiler Studio — Knowledge And Technology Joyfully Engaged (Katje)";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
         IsMdiContainer = true;
@@ -128,9 +130,9 @@ public sealed class MdiMainForm : Form
         var browser = new ToolStripMenuItem("&Web Browser");
         browser.DropDownItems.Add(CreateMenu("Open default browser", (_, _) => _ = OpenDefaultBrowserAsync()));
         browser.DropDownItems.Add(CreateMenu("Manage sessions and cookie storage", (_, _) => BrowserWorkspace.OpenSessions(this, _webBrowser, Report,
-            BrowserWorkspace.CreatePrivacyAnalysisCallback(_providerVault, _catalog, _aiTasks))));
+            _browserAiAnalysis.CreatePrivacyAnalysisCallback())));
         browser.DropDownItems.Add(CreateMenu("Manage favorites", (_, _) => BrowserWorkspace.OpenFavorites(this, _webBrowser, Report,
-            BrowserWorkspace.CreatePrivacyAnalysisCallback(_providerVault, _catalog, _aiTasks))));
+            _browserAiAnalysis.CreatePrivacyAnalysisCallback())));
         var ai = new ToolStripMenuItem("&AI");
         ai.DropDownItems.Add(CreateMenu("Chat", (_, _) => OpenChat()));
         var windows = new ToolStripMenuItem("&Window");
@@ -273,7 +275,7 @@ public sealed class MdiMainForm : Form
         document.Activate();
     }
 
-    public void OpenProjectFile(string path) => _sharedDocuments.OpenFile(this, path, _layout, Report);
+    public void OpenProjectFile(string path) => OpenSharedFile(path);
 
     private void OpenSourceDocument(string sourcePath) => OpenSourceDocument(sourcePath, startupRestore: false);
 
@@ -503,7 +505,7 @@ public sealed class MdiMainForm : Form
             OpenSourceDocument(path);
             return;
         }
-        _sharedDocuments.OpenFile(this, path, _layout, Report);
+        CompilerDocumentService.OpenFile(this, path, _layout, Report);
     }
 
     private void OpenFolderBrowser()
@@ -552,7 +554,7 @@ public sealed class MdiMainForm : Form
         try
         {
             await BrowserWorkspace.OpenDefaultBrowserAsync(this, _webBrowser, Report,
-                BrowserWorkspace.CreatePrivacyAnalysisCallback(_providerVault, _catalog, _aiTasks));
+                _browserAiAnalysis.CreatePrivacyAnalysisCallback());
             SetStatus("Web browser opened.");
         }
         catch (Exception exception) { ShowException("Open default WebView2 browser", exception); }
@@ -560,7 +562,7 @@ public sealed class MdiMainForm : Form
 
     private void OpenChat(string? initialPrompt = null)
     {
-        var chat = new BrowserChatDocument(_providerVault, _catalog, _aiTasks, _layout, _sharedDocuments,
+        var chat = new BrowserChatDocument(_providerVault, _catalog, _aiTasks, _layout,
             OpenSharedFile, OpenFileBrowser, Report,
             LoadLastFolderBrowserPath, SaveLastFolderBrowserPath) { MdiParent = this };
         if (initialPrompt is not null) chat.SetPrompt(initialPrompt);
@@ -593,7 +595,20 @@ public sealed class MdiMainForm : Form
         assistant.Activate();
     }
 
-    private void OpenProviderSettings() => AiProviderSelectionDocuments.Open(this, _providerVault, _catalog, _layout, "KatjeCompiler");
+    private void OpenProviderSettings()
+    {
+        AiProviderManagementDocument? existing = MdiChildren.OfType<AiProviderManagementDocument>().FirstOrDefault();
+        if (existing is not null)
+        {
+            if (existing.WindowState == FormWindowState.Minimized) existing.WindowState = FormWindowState.Normal;
+            existing.Activate();
+            return;
+        }
+        var document = new AiProviderManagementDocument(_providerVault, _catalog, _aiTasks, Report) { MdiParent = this };
+        _layout.RestoreAndTrack(document, nameof(AiProviderManagementDocument), sharedSizeKey: nameof(AiProviderManagementDocument));
+        document.Show();
+        document.Activate();
+    }
 
     private void OpenCompilerSettings()
     {
@@ -647,7 +662,7 @@ public sealed class MdiMainForm : Form
         FolderFavoritesDocument? existing = MdiChildren.OfType<FolderFavoritesDocument>().FirstOrDefault();
         if (existing is not null) { existing.Activate(); return; }
         var document = new FolderFavoritesDocument(_webBrowser, OpenFolderFavorite, Report,
-            BrowserWorkspace.CreateFolderFavoriteAnalysisCallback(_providerVault, _catalog, _aiTasks)) { MdiParent = this };
+            _browserAiAnalysis.CreateFolderFavoriteAnalysisCallback()) { MdiParent = this };
         _layout.RestoreAndTrack(document, "FolderFavorites", sharedSizeKey: nameof(FolderFavoritesDocument));
         document.FormClosed += async (_, _) => await RefreshOpenFolderFavoritesAsync();
         document.Show();
@@ -748,7 +763,7 @@ public sealed class MdiMainForm : Form
     {
         string path = Path.Combine(AppContext.BaseDirectory, "Manual.md");
         if (!File.Exists(path)) { ShowException("Open KatjeCompiler manual", new FileNotFoundException("The application manual was not found.", path)); return; }
-        _sharedDocuments.OpenFile(this, path, _layout, Report);
+        CompilerDocumentService.OpenFile(this, path, _layout, Report);
     }
 
     private async void OpenCoreManual(string relativePath, string title)
@@ -759,7 +774,7 @@ public sealed class MdiMainForm : Form
             bool exists = await _aiTasks.Enqueue($"Open {title} manual", context =>
                 Task.FromResult(File.Exists(path)), CancellationToken.None);
             if (!exists) throw new FileNotFoundException($"The {title} manual was not found.", path);
-            Form document = _sharedDocuments.OpenFile(this, path, _layout, Report);
+            Form document = CompilerDocumentService.OpenFile(this, path, _layout, Report);
             document.Text = $"{title} — Markdown";
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -781,7 +796,7 @@ public sealed class MdiMainForm : Form
                 await File.WriteAllTextAsync(path, manual, context.CancellationToken).ConfigureAwait(false);
                 return true;
             });
-            _sharedDocuments.OpenFile(this, path, _layout, Report);
+            CompilerDocumentService.OpenFile(this, path, _layout, Report);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

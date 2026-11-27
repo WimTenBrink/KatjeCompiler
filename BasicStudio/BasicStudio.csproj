@@ -12,10 +12,15 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\KatjeShared\Katje.Shared\Katje.Shared.csproj" />
-    <ProjectReference Include="..\..\KatjeShared\Desktop.Documents.FileBrowser\Desktop.Documents.FileBrowser.csproj" />
+    <ProjectReference Include="Documents\KatjeCompiler.Documents.csproj" />
+    <ProjectReference Include="AiProviders\KatjeCompiler.AI.csproj" />
     <ProjectReference Include="..\CompilerCore\CompilerCore.csproj" />
     <ProjectReference Include="..\LanguageCore\LanguageCore.csproj" />
     <ProjectReference Include="..\Core\RuntimeCore\RuntimeCore.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Documents\**\*.cs" />
+    <Compile Remove="AiProviders\**\*.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FastColoredTextBox.NET10" Version="2.16.26.9180" />

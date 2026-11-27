@@ -20,7 +20,6 @@ internal static class Program
         Application.SetDefaultFont(new Font("Segoe UI", 9.5F));
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         var services = new ServiceCollection();
-        services.AddKatjeSharedDocuments();
         services.AddSingleton(logs);
         services.AddSingleton<AiProviderVaultService>();
         services.AddSingleton<AiTaskQueueService>();

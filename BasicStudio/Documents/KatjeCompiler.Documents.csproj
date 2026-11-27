@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>KatjeCompiler.Documents</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\KatjeShared\Desktop.WinForms\Desktop.WinForms.csproj" />
+    <Compile Include="..\..\..\KatjeShared\Desktop.WinForms\globalusing.cs" Link="globalusing.cs" />
+  </ItemGroup>
+</Project>

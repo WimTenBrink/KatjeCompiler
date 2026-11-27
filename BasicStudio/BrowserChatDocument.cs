@@ -1,5 +1,7 @@
 namespace Browser;
 
+using KatjeCompiler.Documents;
+
 public sealed class BrowserChatDocument : Form
 {
     private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -15,7 +17,6 @@ public sealed class BrowserChatDocument : Form
     private readonly AiModelCatalogService _catalog;
     private readonly AiTaskQueueService _tasks;
     private readonly WindowLayoutService _layout;
-    private readonly ISharedDocumentService _documents;
     private readonly Action<string> _openFile;
     private readonly Action<string> _openFolder;
     private readonly Action<Exception, string> _report;
@@ -39,14 +40,13 @@ public sealed class BrowserChatDocument : Form
     private bool _attachmentDragStarted;
 
     public BrowserChatDocument(AiProviderVaultService vault, AiModelCatalogService catalog, AiTaskQueueService tasks,
-        WindowLayoutService layout, ISharedDocumentService documents, Action<string> openFile, Action<string> openFolder,
+        WindowLayoutService layout, Action<string> openFile, Action<string> openFolder,
         Action<Exception, string> exceptionReporter, Func<string?> getLastFolder, Action<string> saveLastFolder)
     {
         _vault = vault;
         _catalog = catalog;
         _tasks = tasks;
         _layout = layout;
-        _documents = documents;
         _openFile = openFile;
         _openFolder = openFolder;
         _report = exceptionReporter;
@@ -318,7 +318,7 @@ public sealed class BrowserChatDocument : Form
         _attachments.DoDragDrop(data, DragDropEffects.Copy | DragDropEffects.Move);
     }
 
-    private void OnFileTransferCompleted(object? sender, FileTransferCompletedEventArgs e)
+    private void OnFileTransferCompleted(object? sender, LocalFileTransferCompletedEventArgs e)
     {
         HashSet<string> transferred = e.SourcePaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (int index in Enumerable.Range(0, _attachedPaths.Count).Reverse())
@@ -470,7 +470,7 @@ public sealed class BrowserChatDocument : Form
             Directory.CreateDirectory(folder);
             string baseName = $"KatjeCompiler AI Report {DateTime.Now:yyyyMMdd-HHmmss}.md";
             string path = CreateReportWithoutOverwrite(folder, baseName, _latestResponse);
-            _documents.OpenFile(this, path, _layout, _report);
+            _openFile(path);
             _status.Text = $"Markdown report saved to {path}";
         }
         catch (Exception exception) { _report(exception, "Save AI Markdown report"); }
