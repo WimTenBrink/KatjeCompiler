@@ -43,6 +43,7 @@ public sealed class ClangCompilerDriver
         string obj = Path.GetFullPath(objectPath ?? Path.ChangeExtension(output, UsesWsl ? ".o" : ".obj"));
         string sqliteSource = Path.Combine(Path.GetDirectoryName(source)!, "sqlite3.c");
         if (!File.Exists(source)) throw new FileNotFoundException("Generated C source was not found.", source);
+        bool usesThreading = File.ReadAllText(source).Contains("#include <pthread.h>", StringComparison.Ordinal);
         if (usesSqlite && !File.Exists(sqliteSource)) throw new FileNotFoundException("SQLite was selected, but sqlite3.c was not prepared in the generated source directory.", sqliteSource);
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         Directory.CreateDirectory(Path.GetDirectoryName(obj)!);
@@ -71,6 +72,7 @@ public sealed class ClangCompilerDriver
         List<string> common = ["-std=c11", "-O1", "-ffunction-sections", "-fdata-sections", "-Wall", "-Wextra"];
         if (IsWindowsTarget(TargetTriple)) common.Add("-D_CRT_SECURE_NO_WARNINGS");
         else common.Add("-D_POSIX_C_SOURCE=200809L");
+        if (usesThreading && !IsWindowsTarget(TargetTriple)) common.Add("-pthread");
         if (TargetTriple is not null) common.AddRange(["--target", TargetTriple]);
         if (_sysroot is not null)
         {
@@ -80,6 +82,7 @@ public sealed class ClangCompilerDriver
         if (UsesWsl)
         {
             List<string> arguments = ["-std=c11", "-D_POSIX_C_SOURCE=200809L", "-Os", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections", "-s", "-Wall", "-Wextra"];
+            if (usesThreading) arguments.Add("-pthread");
             if (!usesGraphics) arguments.Add("-static");
             if (usesSqlite) arguments.AddRange(SqliteDefines.Select(value => "-D" + value));
             arguments.Add(compilerSource);
@@ -171,12 +174,14 @@ public sealed class ClangCompilerDriver
         string output = Path.GetFullPath(assemblyPath);
         string sqliteSource = Path.Combine(Path.GetDirectoryName(source)!, "sqlite3.c");
         if (!File.Exists(source)) throw new FileNotFoundException("Generated C source was not found.", source);
+        bool usesThreading = File.ReadAllText(source).Contains("#include <pthread.h>", StringComparison.Ordinal);
         if (usesSqlite && !File.Exists(sqliteSource)) throw new FileNotFoundException("SQLite was selected, but sqlite3.c was not prepared in the generated source directory.", sqliteSource);
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 
         List<string> common = ["-std=c11", "-O1", "-Wall", "-Wextra"];
         if (IsWindowsTarget(TargetTriple)) common.Add("-D_CRT_SECURE_NO_WARNINGS");
         else common.Add("-D_POSIX_C_SOURCE=200809L");
+        if (usesThreading && !IsWindowsTarget(TargetTriple)) common.Add("-pthread");
         if (TargetTriple is not null) common.AddRange(["--target", TargetTriple]);
         if (_sysroot is not null) common.Add($"--sysroot={CompilerPath(_sysroot)}");
         if (usesGraphics)

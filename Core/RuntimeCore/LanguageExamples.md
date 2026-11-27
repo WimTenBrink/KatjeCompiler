@@ -19,8 +19,11 @@ This guide shows the native syntax currently mapped by each language frontend to
 | MouseCore | BASIC, C, and Pascal; positions follow the GraphicsCore origin |
 | SysInfoCore | BASIC, C, and Pascal; read-only system, IPv4 interface, and disk-root information |
 | DiskCore | BASIC, C, and Pascal; root enumeration and handle-based wildcard/attribute searches |
-| NetworkCore | BASIC, C, and Pascal; TCP/UDP client sockets and bounded I/O |
+| NetworkCore | BASIC, C, and Pascal; TCP/UDP clients plus nonblocking TCP server listeners |
+| NetworkEventCore | BASIC line handlers, C callbacks, and Pascal procedures; connected/data/disconnected events are dispatched while polling |
 | SerialCore | BASIC, C, and Pascal; serial discovery and 8N1 text I/O |
+| SerialEventCore | C and Pascal callbacks for incoming text on open serial handles; BASIC binding not yet available |
+| ThreadingCore | C and Pascal worker procedures, CPU affinity, and queued worker-to-main events; thread API does not spawn processes |
 | JsonCore | BASIC, C, Pascal, PL/M, Modula-2, RATFOR |
 | MathCore | BASIC, C, Pascal, Modula-2 |
 | SQLiteCore | C, Pascal, and COBOL; prepared statements and bound parameters; database-record directives generate tables. SQLCore remains an independent in-process SQL pipeline, not SQLite |

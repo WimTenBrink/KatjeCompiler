@@ -51,5 +51,8 @@
     <ProjectReference Include="..\Core\Runtime\DiskCore\DiskCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\NetworkCore\NetworkCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\SerialCore\SerialCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\NetworkEventCore\NetworkEventCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\SerialEventCore\SerialEventCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\ThreadingCore\ThreadingCore.csproj" />
   </ItemGroup>
 </Project>

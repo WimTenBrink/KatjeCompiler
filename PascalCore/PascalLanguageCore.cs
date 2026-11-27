@@ -3,7 +3,7 @@ namespace PascalCore;
 public sealed class PascalLanguageCore : ILanguageCore
 {
     private static readonly string[] Words = [
-        "program", "const", "type", "record", "var", "begin", "end", "integer", "shortint", "smallint", "longint", "int64", "byte", "word", "cardinal", "longword", "qword", "uint64", "single", "real", "double", "extended", "boolean", "char", "string", "true", "false", "if", "then", "else", "for", "to", "downto", "do", "while", "repeat", "until", "write", "writeln", "read", "readln", "halt", "exit", "procedure", "function", "div", "mod", "and", "or", "not", "sin", "cos", "tan", "arctan", "arcsin", "arccos", "sqrt", "sqr", "power", "pow", "ln", "log", "exp", "abs", "floor", "ceil", "round", "trunc", "pi", "ParamCount", "ParamStr", "JsonLoad", "JsonGet", "JsonEncode", "JsonWrite", "DateTimeNow", "DateTimeFormat", "Sha1", "Sha256", "Base64Encode", "Base64Decode", "HexEncode", "HexDecode", "Crc32", "RandomSeed", "RandomUInt32", "RandomRange", "RandomReal", "Utf8Valid", "SysInfoOS", "SysInfoOSVersion", "SysInfoHostName", "SysInfoCpuCount", "SysInfoTotalMemory", "SysInfoAvailableMemory", "SysInfoNetworkCount", "SysInfoNetworkName", "SysInfoNetworkAddress", "SysInfoDiskCount", "SysInfoDiskRoot", "SysInfoDiskTotalBytes", "SysInfoDiskFreeBytes", "DiskRootCount", "DiskRoot", "DiskFindFirst", "DiskFindNext", "DiskFindName", "DiskFindAttributes", "DiskFindSize", "DiskFindClose", "NetOpen", "NetTimeout", "NetWrite", "NetRead", "NetClose", "NetError", "SerialPortCount", "SerialPort", "SerialOpen", "SerialTimeout", "SerialWrite", "SerialRead", "SerialClose", "SerialError", "SqliteOpen", "SqliteExec", "SqliteQuery", "SqliteClose", "SqlitePrepare", "SqliteBindInt", "SqliteBindDouble", "SqliteBindText", "SqliteStep", "SqliteColumnInt", "SqliteColumnDouble", "SqliteColumnText", "SqliteFinalize", "SqliteLastError", "SqliteLastInsertRowId", "SQLITE_OK", "SQLITE_ROW", "SQLITE_DONE", "EXIT_SUCCESS", "EXIT_FAILURE"
+        "program", "const", "type", "record", "var", "begin", "end", "integer", "shortint", "smallint", "longint", "int64", "byte", "word", "cardinal", "longword", "qword", "uint64", "single", "real", "double", "extended", "boolean", "char", "string", "true", "false", "if", "then", "else", "for", "to", "downto", "do", "while", "repeat", "until", "write", "writeln", "read", "readln", "halt", "exit", "procedure", "function", "div", "mod", "and", "or", "not", "sin", "cos", "tan", "arctan", "arcsin", "arccos", "sqrt", "sqr", "power", "pow", "ln", "log", "exp", "abs", "floor", "ceil", "round", "trunc", "pi", "ParamCount", "ParamStr", "JsonLoad", "JsonGet", "JsonEncode", "JsonWrite", "DateTimeNow", "DateTimeFormat", "Sha1", "Sha256", "Base64Encode", "Base64Decode", "HexEncode", "HexDecode", "Crc32", "RandomSeed", "RandomUInt32", "RandomRange", "RandomReal", "Utf8Valid", "SysInfoOS", "SysInfoOSVersion", "SysInfoHostName", "SysInfoCpuCount", "SysInfoTotalMemory", "SysInfoAvailableMemory", "SysInfoNetworkCount", "SysInfoNetworkName", "SysInfoNetworkAddress", "SysInfoDiskCount", "SysInfoDiskRoot", "SysInfoDiskTotalBytes", "SysInfoDiskFreeBytes", "DiskRootCount", "DiskRoot", "DiskFindFirst", "DiskFindNext", "DiskFindName", "DiskFindAttributes", "DiskFindSize", "DiskFindClose", "NetOpen", "NetListen", "NetAccept", "NetTimeout", "NetWrite", "NetRead", "NetClose", "NetError", "NetworkEventWatch", "NetworkEventBind", "NetworkEventBindLine", "NetworkEventUnbind", "NetworkEventPoll", "NetworkEventPollLine", "NetworkEventCurrentCode", "NetworkEventClient", "NetworkEventText", "SerialPortCount", "SerialPort", "SerialOpen", "SerialTimeout", "SerialWrite", "SerialRead", "SerialClose", "SerialError", "SerialEventBind", "SerialEventUnbind", "SerialEventPoll", "SerialEventCurrentHandle", "SerialEventText", "ThreadStart", "ThreadJoin", "ThreadIsRunning", "ThreadSetAffinity", "ThreadCpuCount", "ThreadPostEvent", "ThreadPollEvent", "ThreadEventCode", "ThreadEventValue", "SqliteOpen", "SqliteExec", "SqliteQuery", "SqliteClose", "SqlitePrepare", "SqliteBindInt", "SqliteBindDouble", "SqliteBindText", "SqliteStep", "SqliteColumnInt", "SqliteColumnDouble", "SqliteColumnText", "SqliteFinalize", "SqliteLastError", "SqliteLastInsertRowId", "SQLITE_OK", "SQLITE_ROW", "SQLITE_DONE", "EXIT_SUCCESS", "EXIT_FAILURE"
 
 
     ];
@@ -56,12 +56,15 @@ public sealed class PascalLanguageCore : ILanguageCore
         private readonly Dictionary<string, RecordType> _recordTypes = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> _typeDefinitions = [];
         private readonly Dictionary<string, Routine> _routines = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, HashSet<string>> _routineGlobalReferences = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _threadRoutines = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> _routinePrototypes = [];
         private readonly StringBuilder _routineDefinitions = new();
         private readonly HashSet<string> _requiredHeaders = new(StringComparer.Ordinal);
         private StringBuilder _body = new();
         private string? _currentFunctionName;
         private string? _currentFunctionReturnType;
+        private string? _currentRoutineName;
         private int _position;
         private int _indent = 1;
         private int _temporaryIndex;
@@ -91,6 +94,9 @@ public sealed class PascalLanguageCore : ILanguageCore
             ConsumeWord("end", "Expected END to close the program body.");
             ConsumeSymbol(".", "Expected '.' after the program's final END.");
             if (Current.Kind != TokenKind.End) Error("Unexpected text after the final period.", Current);
+            foreach (string workerName in _threadRoutines)
+                if (_routineGlobalReferences.TryGetValue(workerName, out HashSet<string>? references) && references.Count > 0)
+                    throw new LanguageSyntaxException(new LanguageDiagnostic($"Thread worker '{workerName}' cannot reference program-global variable(s): {string.Join(", ", references)}. Declare worker state in its local VAR section and communicate through ThreadPostEvent.", 1, 1));
 
             var output = new StringBuilder();
             output.AppendLine("/* Generated by the KatjeCompiler Classic Pascal translator. */");
@@ -311,6 +317,7 @@ public sealed class PascalLanguageCore : ILanguageCore
                 if (_routines.ContainsKey(key)) Error($"Duplicate routine '{name.Text}'.", name);
                 var routine = new Routine(name.Text, isProcedure, returnType, parameters);
                 _routines.Add(key, routine);
+                _routineGlobalReferences.Add(name.Text, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
                 string cName = RoutineName(name.Text);
                 string signature = $"static {returnType} {cName}({(parameterDeclarations.Count == 0 ? "void" : string.Join(", ", parameterDeclarations))})";
                 _routinePrototypes.Add(signature + ";");
@@ -320,11 +327,13 @@ public sealed class PascalLanguageCore : ILanguageCore
                 StringBuilder previousBody = _body;
                 string? previousFunction = _currentFunctionName;
                 string? previousReturnType = _currentFunctionReturnType;
+                string? previousRoutine = _currentRoutineName;
                 _variables = parameters.ToList();
                 _variableNames = parameters.Select(parameter => parameter.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 _body = new StringBuilder();
                 _currentFunctionName = isProcedure ? null : name.Text;
                 _currentFunctionReturnType = isProcedure ? null : returnType;
+                _currentRoutineName = name.Text;
                 ParseVariables();
                 string localDeclarations = string.Concat(_variables.Skip(parameters.Count).Select(variable => "    " + (variable.IsString
                     ? $"char {variable.Name}[1024] = {{0}};" : variable.RecordTypeName is not null
@@ -342,6 +351,7 @@ public sealed class PascalLanguageCore : ILanguageCore
                 _body = previousBody;
                 _currentFunctionName = previousFunction;
                 _currentFunctionReturnType = previousReturnType;
+                _currentRoutineName = previousRoutine;
             }
         }
 
@@ -419,6 +429,7 @@ public sealed class PascalLanguageCore : ILanguageCore
                 return;
             }
             Variable variable = FindVariable(name);
+            TrackGlobalReference(variable);
             string targetName = variable.Name;
             string targetType = variable.Type;
             bool targetIsString = variable.IsString;
@@ -712,6 +723,7 @@ public sealed class PascalLanguageCore : ILanguageCore
             }
             if (_constants.TryGetValue(identifier.Text, out string? constantName)) return new Expression(constantName, false);
             Variable variable = FindVariable(identifier);
+            TrackGlobalReference(variable);
             string valueName = variable.Name;
             bool isString = variable.IsString;
             if (MatchSymbol("."))
@@ -733,12 +745,20 @@ public sealed class PascalLanguageCore : ILanguageCore
                 "KEYBOARD_KEY_BACKSPACE" => "8", "KEYBOARD_KEY_TAB" => "9", "KEYBOARD_KEY_ENTER" => "13", "KEYBOARD_KEY_ESCAPE" => "27", "KEYBOARD_KEY_SPACE" => "32",
                 "KEYBOARD_KEY_LEFT" => "1073741904", "KEYBOARD_KEY_RIGHT" => "1073741903", "KEYBOARD_KEY_UP" => "1073741906", "KEYBOARD_KEY_DOWN" => "1073741905",
                 "MOUSE_BUTTON_LEFT" => "1", "MOUSE_BUTTON_MIDDLE" => "2", "MOUSE_BUTTON_RIGHT" => "3",
-                "NETWORK_TCP" => "1", "NETWORK_UDP" => "2",
+                "NETWORK_TCP" => "1", "NETWORK_UDP" => "2", "NETWORK_EVENT_CONNECTED" => "1", "NETWORK_EVENT_DATA" => "2", "NETWORK_EVENT_DISCONNECTED" => "3",
+                "SERIAL_EVENT_DATA" => "1",
                 "DISK_ATTRIBUTE_DIRECTORY" => "1", "DISK_ATTRIBUTE_HIDDEN" => "2", "DISK_ATTRIBUTE_READ_ONLY" => "4", "DISK_ATTRIBUTE_FILE" => "8",
                 "SERIAL_DEFAULT_BAUD" => "9600", "SERIAL_FAST_BAUD" => "115200",
                 "SQLITE_OK" => "SQLITE_OK", "SQLITE_ROW" => "SQLITE_ROW", "SQLITE_DONE" => "SQLITE_DONE",
                 _ => null
             };
+
+        private Expression MarkThreadRoutine(Expression worker, Token function)
+        {
+            string routineName = _routines.Values.Single(routine => RoutineName(routine.Name) == worker.Code).Name;
+            _threadRoutines.Add(routineName);
+            return new Expression($"rb_thread_start({worker.Code})");
+        }
 
         private Expression TranslateFunction(Token function, IReadOnlyList<Expression> args)
         {
@@ -813,11 +833,23 @@ public sealed class PascalLanguageCore : ILanguageCore
                 "diskfindsize" when args.Count == 1 => new Expression($"rb_disk_find_size((int)({Arg(0)}))"),
                 "diskfindclose" when args.Count == 1 => new Expression($"rb_disk_find_close((int)({Arg(0)}))"),
                 "netopen" when args.Count == 3 => new Expression($"rb_network_open({StringArg(0)}, (int)({Arg(1)}), (int)({Arg(2)}))"),
+                "netlisten" when args.Count == 1 => new Expression($"rb_network_listen((int)({Arg(0)}))"),
+                "netaccept" when args.Count == 1 => new Expression($"rb_network_accept((int)({Arg(0)}))"),
                 "nettimeout" when args.Count == 2 => new Expression($"rb_network_set_timeout((int)({Arg(0)}), (int)({Arg(1)}))"),
                 "netwrite" when args.Count == 2 => new Expression($"rb_network_write((int)({Arg(0)}), {StringArg(1)})"),
                 "netread" when args.Count == 2 => new Expression($"rb_network_read((int)({Arg(0)}), (int)({Arg(1)}))", true),
                 "netclose" when args.Count == 1 => new Expression($"rb_network_close((int)({Arg(0)}))"),
                 "neterror" when args.Count == 0 => new Expression("rb_network_last_error()"),
+                "networkeventwatch" when args.Count == 1 => new Expression($"rb_network_event_watch((int)({Arg(0)}))"),
+                "networkeventbind" when args.Count == 2 && args[1].IsRoutine => new Expression($"rb_network_event_bind((int)({Arg(0)}), {Arg(1)})"),
+                "networkeventbind" when args.Count == 2 => throw new LanguageSyntaxException(new LanguageDiagnostic("NetworkEventBind requires the name of a parameterless procedure as its second argument.", function.Line, function.Column)),
+                "networkeventbindline" when args.Count == 2 => new Expression($"rb_network_event_bind_line((int)({Arg(0)}), (int)({Arg(1)}))"),
+                "networkeventunbind" when args.Count == 1 => new Expression($"rb_network_event_unbind((int)({Arg(0)}))"),
+                "networkeventpoll" when args.Count == 1 => new Expression($"rb_network_event_poll((int)({Arg(0)}))"),
+                "networkeventpollline" when args.Count == 1 => new Expression($"rb_network_event_poll_line((int)({Arg(0)}))"),
+                "networkeventcurrentcode" when args.Count == 0 => new Expression("rb_network_event_current_code()"),
+                "networkeventclient" when args.Count == 0 => new Expression("rb_network_event_current_client()"),
+                "networkeventtext" when args.Count == 0 => new Expression("rb_network_event_current_text()", true),
                 "serialportcount" when args.Count == 0 => new Expression("rb_serial_port_count()"),
                 "serialport" when args.Count == 1 => new Expression($"rb_serial_port_name((int)({Arg(0)}))", true),
                 "serialopen" when args.Count == 2 => new Expression($"rb_serial_open({StringArg(0)}, (int)({Arg(1)}))"),
@@ -826,6 +858,23 @@ public sealed class PascalLanguageCore : ILanguageCore
                 "serialread" when args.Count == 3 => new Expression($"rb_serial_read((int)({Arg(0)}), (int)({Arg(1)}), (int)({Arg(2)}))", true),
                 "serialclose" when args.Count == 1 => new Expression($"rb_serial_close((int)({Arg(0)}))"),
                 "serialerror" when args.Count == 0 => new Expression("rb_serial_last_error()"),
+                "serialeventbind" when args.Count == 1 && args[0].IsRoutine => new Expression($"rb_serial_event_bind({Arg(0)})"),
+                "serialeventbind" when args.Count == 1 => throw new LanguageSyntaxException(new LanguageDiagnostic("SerialEventBind requires the name of a parameterless procedure.", function.Line, function.Column)),
+                "serialeventbindline" when args.Count == 1 => new Expression($"rb_serial_event_bind_line((int)({Arg(0)}))"),
+                "serialeventunbind" when args.Count == 0 => new Expression("rb_serial_event_unbind()"),
+                "serialeventpoll" when args.Count == 2 => new Expression($"rb_serial_event_poll((int)({Arg(0)}), (int)({Arg(1)}))"),
+                "serialeventcurrenthandle" when args.Count == 0 => new Expression("rb_serial_event_current_handle()"),
+                "serialeventtext" when args.Count == 0 => new Expression("rb_serial_event_current_text()", true),
+                "threadstart" when args.Count == 1 && args[0].IsRoutine => MarkThreadRoutine(args[0], function),
+                "threadstart" when args.Count == 1 => throw new LanguageSyntaxException(new LanguageDiagnostic("ThreadStart requires the name of a parameterless procedure.", function.Line, function.Column)),
+                "threadjoin" when args.Count == 1 => new Expression($"rb_thread_join((int)({Arg(0)}))"),
+                "threadisrunning" when args.Count == 1 => new Expression($"rb_thread_is_running((int)({Arg(0)}))"),
+                "threadsetaffinity" when args.Count == 2 => new Expression($"rb_thread_set_affinity((int)({Arg(0)}), (int)({Arg(1)}))"),
+                "threadcpucount" when args.Count == 0 => new Expression("rb_thread_cpu_count()"),
+                "threadpostevent" when args.Count == 2 => new Expression($"rb_thread_post_event((int)({Arg(0)}), (int)({Arg(1)}))"),
+                "threadpollevent" when args.Count == 0 => new Expression("rb_thread_poll_event()"),
+                "threadeventcode" when args.Count == 0 => new Expression("rb_thread_event_code()"),
+                "threadeventvalue" when args.Count == 0 => new Expression("rb_thread_event_value()"),
                 "sqliteopen" when args.Count == 1 => new Expression(SqliteOpenExpression(StringArg(0))),
                 "sqliteexec" when args.Count == 1 => new Expression($"rb_sqlite_exec({StringArg(0)})"),
                 "sqlitequery" when args.Count == 1 => new Expression($"rb_sqlite_query({StringArg(0)})"),
@@ -929,6 +978,13 @@ public sealed class PascalLanguageCore : ILanguageCore
             if (!CheckSymbol(")")) do { arguments.Add(ParseExpression()); } while (MatchSymbol(","));
             ConsumeSymbol(")", "Expected ')' after routine arguments.");
             return arguments;
+        }
+
+        private void TrackGlobalReference(Variable variable)
+        {
+            if (_currentRoutineName is not null && !_variables.Any(item => item.Name.Equals(variable.Name, StringComparison.OrdinalIgnoreCase))
+                && _globalVariables.Any(item => item.Name.Equals(variable.Name, StringComparison.OrdinalIgnoreCase)))
+                _routineGlobalReferences[_currentRoutineName].Add(variable.Name);
         }
 
         private Variable FindVariable(Token token)

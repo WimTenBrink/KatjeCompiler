@@ -48,20 +48,14 @@ public static class CSourceOptimizer
             declarations.Remove(function.Start, function.End - function.Start);
 
         string prelude = declarations.ToString();
-        Match featureTestMacros = Regex.Match(prelude,
-            @"(?m)^[ \t]*#ifndef _WIN32\r?\n[ \t]*#define _POSIX_C_SOURCE 200809L\r?\n[ \t]*#endif[ \t]*(?:\r?\n)?",
-            RegexOptions.CultureInvariant);
-        string macros = featureTestMacros.Success ? featureTestMacros.Value.Trim() : string.Empty;
-        if (featureTestMacros.Success) prelude = prelude.Remove(featureTestMacros.Index, featureTestMacros.Length);
-        string[] includes = Regex.Matches(prelude,
-                """(?m)^[ \t]*#include[ \t]+(?:<[^>\r\n]+>|"[^"\r\n]+")\s*$""")
-            .Select(match => match.Value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        prelude = Regex.Replace(prelude,
-            """(?m)^[ \t]*#include[ \t]+(?:<[^>\r\n]+>|"[^"\r\n]+")\s*(?:\r?\n)?""", string.Empty).Trim();
+        var extractedMacros = ExtractFeatureTestMacros(prelude);
+        prelude = extractedMacros.RemainingSource;
+        var extractedIncludes = ExtractUnconditionalIncludes(prelude);
+        prelude = extractedIncludes.RemainingSource;
         string functionSource = string.Join(Environment.NewLine + Environment.NewLine,
             functions.Select(function => source[function.Start..function.End]));
         return string.Join(Environment.NewLine + Environment.NewLine,
-            new[] { macros, string.Join(Environment.NewLine, includes), prelude, functionSource }
+            new[] { extractedMacros.Macros, extractedIncludes.Includes, prelude.Trim(), functionSource }
                 .Where(section => !string.IsNullOrWhiteSpace(section)));
     }
 
@@ -266,19 +260,50 @@ public static class CSourceOptimizer
         const string sdlMainHandledPattern = "(?m)^[ \\t]*#define[ \\t]+SDL_MAIN_HANDLED[ \\t]*(?:\\r?\\n)?";
         bool handlesSdlMain = Regex.IsMatch(source, sdlMainHandledPattern, RegexOptions.CultureInvariant);
         source = Regex.Replace(source, sdlMainHandledPattern, string.Empty, RegexOptions.CultureInvariant);
-        string withoutIncludes = Regex.Replace(source,
-            "(?m)^[ \\t]*#include[ \\t]+(?:<[^>\\r\\n]+>|\"[^\"\\r\\n]+\")[ \\t]*(?:\\r?\\n)?", string.Empty,
-            RegexOptions.CultureInvariant);
-        string code = MaskCText(withoutIncludes);
-        string[] includes = Regex.Matches(source,
-                "(?m)^[ \\t]*#include[ \\t]+(?:<[^>\\r\\n]+>|\"[^\"\\r\\n]+\")[ \\t]*\\r?$", RegexOptions.CultureInvariant)
-            .Select(match => match.Value.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+        var extractedMacros = ExtractFeatureTestMacros(source);
+        var extractedIncludes = ExtractUnconditionalIncludes(extractedMacros.RemainingSource);
+        string code = MaskCText(extractedIncludes.RemainingSource);
+        string[] includes = extractedIncludes.Includes.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Where(include => preserveSourceIncludes || IsHeaderUsed(include, code))
             .ToArray();
-        string prefix = handlesSdlMain ? "#define SDL_MAIN_HANDLED" + Environment.NewLine : string.Empty;
-        if (includes.Length == 0) return prefix + withoutIncludes.TrimStart('\r', '\n');
-        return prefix + string.Join(Environment.NewLine, includes) + Environment.NewLine + withoutIncludes.TrimStart('\r', '\n');
+        var prefixes = new List<string>();
+        if (handlesSdlMain) prefixes.Add("#define SDL_MAIN_HANDLED");
+        if (!string.IsNullOrWhiteSpace(extractedMacros.Macros)) prefixes.Add(extractedMacros.Macros);
+        if (includes.Length > 0) prefixes.Add(string.Join(Environment.NewLine, includes));
+        string prefix = string.Join(Environment.NewLine, prefixes);
+        if (prefix.Length == 0) return extractedIncludes.RemainingSource.TrimStart('\r', '\n');
+        return prefix + Environment.NewLine + extractedIncludes.RemainingSource.TrimStart('\r', '\n');
+    }
+
+    private static (string Macros, string RemainingSource) ExtractFeatureTestMacros(string source)
+    {
+        const string pattern = "(?m)^[ \\t]*#ifndef _WIN32\\r?\\n[ \\t]*#define (?:_POSIX_C_SOURCE 200809L|_GNU_SOURCE)\\r?\\n[ \\t]*#endif[ \\t]*(?:\\r?\\n)?";
+        MatchCollection matches = Regex.Matches(source, pattern, RegexOptions.CultureInvariant);
+        if (matches.Count == 0) return (string.Empty, source);
+        string macros = string.Join(Environment.NewLine, matches.Select(match => match.Value.Trim()).Distinct(StringComparer.Ordinal));
+        var remaining = new StringBuilder(source);
+        foreach (Match match in matches.Cast<Match>().Reverse()) remaining.Remove(match.Index, match.Length);
+        return (macros, remaining.ToString());
+    }
+
+    private static (string Includes, string RemainingSource) ExtractUnconditionalIncludes(string source)
+    {
+        var includes = new List<string>();
+        var remaining = new StringBuilder();
+        int conditionalDepth = 0;
+        foreach (string line in source.Split(["\r\n", "\n"], StringSplitOptions.None))
+        {
+            string directive = line.TrimStart();
+            if (conditionalDepth == 0 && Regex.IsMatch(line,
+                "^[ \\t]*#include[ \\t]+(?:<[^>\\r\\n]+>|\"[^\"\\r\\n]+\")[ \\t]*$", RegexOptions.CultureInvariant))
+                includes.Add(line.Trim());
+            else
+                remaining.AppendLine(line);
+
+            if (directive.StartsWith("#if", StringComparison.Ordinal)) conditionalDepth++;
+            else if (directive.StartsWith("#endif", StringComparison.Ordinal)) conditionalDepth = Math.Max(0, conditionalDepth - 1);
+        }
+        return (string.Join(Environment.NewLine, includes.Distinct(StringComparer.OrdinalIgnoreCase)), remaining.ToString());
     }
 
     private static bool IsHeaderUsed(string include, string code)

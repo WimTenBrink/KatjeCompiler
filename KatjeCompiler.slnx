@@ -54,9 +54,12 @@
     <Project Path="Core/Runtime/BooleansCore/BooleansCore.csproj" />
     <Project Path="Core/Runtime/FloatingPointCore/FloatingPointCore.csproj" />
     <Project Path="Core/Runtime/IntegersCore/IntegersCore.csproj" />
+    <Project Path="Core/Runtime/NetworkEventCore/NetworkEventCore.csproj" />
     <Project Path="Core/Runtime/RandomCore/RandomCore.csproj" />
     <Project Path="Core/Runtime/RegexCore/RegexCore.csproj" />
+    <Project Path="Core/Runtime/SerialEventCore/SerialEventCore.csproj" />
     <Project Path="Core/Runtime/StringsCore/StringsCore.csproj" />
+    <Project Path="Core/Runtime/ThreadingCore/ThreadingCore.csproj" />
     <Project Path="Core/RuntimeCore/RuntimeCore.csproj" />
     <Project Path="Core/SQLiteCore/SQLiteCore.csproj" />
     <Project Path="Core/Runtime/DiskCore/DiskCore.csproj" />

@@ -220,13 +220,11 @@ public sealed class RuntimeCEmissionSession
             selectedFeatures.SelectMany(feature => feature.TypeDeclarations ?? []).Distinct(StringComparer.Ordinal));
         if (_featureDefinitions is null)
         {
-            includes = string.Join(Environment.NewLine, Regex.Matches(_prelude!,
-                """(?m)^[ \t]*#include[ \t]+(?:<[^>\r\n]+>|"[^"\r\n]+")\s*$""")
-                .Select(match => match.Value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase));
-            globals = Regex.Replace(_prelude!,
-                """(?m)^[ \t]*#include[ \t]+(?:<[^>\r\n]+>|"[^"\r\n]+")\s*(?:\r?\n)?""", string.Empty).Trim();
+            (string extractedIncludes, string remainingPrelude) = ExtractUnconditionalIncludes(_prelude!);
+            includes = extractedIncludes;
+            globals = remainingPrelude.Trim();
             Match featureTestMacros = Regex.Match(globals,
-                @"(?m)^[ \t]*#ifndef _WIN32\r?\n[ \t]*#define _POSIX_C_SOURCE 200809L\r?\n[ \t]*#endif[ \t]*(?:\r?\n)?",
+                @"(?m)^[ \t]*#ifndef _WIN32\r?\n[ \t]*#define (?:_POSIX_C_SOURCE 200809L|_GNU_SOURCE)\r?\n[ \t]*#endif[ \t]*(?:\r?\n)?",
                 RegexOptions.CultureInvariant);
             preprocessor = featureTestMacros.Success ? featureTestMacros.Value.Trim() : string.Empty;
             if (featureTestMacros.Success) globals = globals.Remove(featureTestMacros.Index, featureTestMacros.Length).Trim();
@@ -252,6 +250,26 @@ public sealed class RuntimeCEmissionSession
                     Visit(dependency);
             orderedFunctions.Add(function);
         }
+    }
+
+    private static (string Includes, string RemainingPrelude) ExtractUnconditionalIncludes(string prelude)
+    {
+        var includes = new List<string>();
+        var remainingPrelude = new StringBuilder();
+        int conditionalDepth = 0;
+        foreach (string line in prelude.Split(["\r\n", "\n"], StringSplitOptions.None))
+        {
+            string directive = line.TrimStart();
+            if (conditionalDepth == 0 && Regex.IsMatch(line,
+                """^[ \t]*#include[ \t]+(?:<[^>\r\n]+>|"[^"\r\n]+")\s*$""", RegexOptions.CultureInvariant))
+                includes.Add(line.Trim());
+            else
+                remainingPrelude.AppendLine(line);
+
+            if (directive.StartsWith("#if", StringComparison.Ordinal)) conditionalDepth++;
+            else if (directive.StartsWith("#endif", StringComparison.Ordinal)) conditionalDepth = Math.Max(0, conditionalDepth - 1);
+        }
+        return (string.Join(Environment.NewLine, includes.Distinct(StringComparer.OrdinalIgnoreCase)), remainingPrelude.ToString());
     }
 
     private void EnsureParsed(RuntimeCoreContext context)

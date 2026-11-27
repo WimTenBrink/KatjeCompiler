@@ -43,4 +43,7 @@ global using RuntimeCore.Mouse;
 global using RuntimeCore.SysInfo;
 global using RuntimeCore.Disk;
 global using RuntimeCore.Network;
+global using RuntimeCore.NetworkEvent;
 global using RuntimeCore.Serial;
+global using RuntimeCore.SerialEvent;
+global using RuntimeCore.Threading;

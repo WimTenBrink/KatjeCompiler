@@ -187,7 +187,7 @@ public sealed class SerialRuntimeCore : IRuntimeCore
         #else
             if (close(rb_serial_connections[handle - 1].descriptor) != 0) { rb_serial_error = errno; return 0; }
         #endif
-            memset(&rb_serial_connections[handle - 1], 0, sizeof rb_serial_connection); rb_serial_error = 0; return 1;
+            memset(&rb_serial_connections[handle - 1], 0, sizeof(rb_serial_connection)); rb_serial_error = 0; return 1;
         }
         static int rb_serial_last_error(void) { return rb_serial_error; }
         """;
