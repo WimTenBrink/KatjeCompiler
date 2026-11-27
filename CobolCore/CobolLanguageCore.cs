@@ -254,7 +254,7 @@ public sealed class CobolLanguageCore : ILanguageCore
 
         private void TranslateCall(IReadOnlyList<Token> tokens, int line)
         {
-            if (tokens.Count < 2 || tokens[1].Kind != TokenKind.String) Fail("CALL requires a quoted SQLite runtime name.", line, tokens[0].Column);
+            if (tokens.Count < 2 || tokens[1].Kind != TokenKind.String) Fail("CALL requires a quoted runtime function name.", line, tokens[0].Column);
             string name = tokens[1].Text.ToUpperInvariant();
             var functions = new Dictionary<string, (string Api, string Parameters)>(StringComparer.OrdinalIgnoreCase)
             {
@@ -266,7 +266,11 @@ public sealed class CobolLanguageCore : ILanguageCore
                 ["SQLITE-COLUMN-TEXT"] = ("rb_sqlite_column_text_copy", "NNSN"), ["SQLITE-FINALIZE"] = ("rb_sqlite_finalize", "N"),
                 ["SQLITE-LAST-ERROR"] = ("rb_sqlite_last_error", ""), ["SQLITE-LAST-INSERT-ROWID"] = ("rb_sqlite_last_insert_rowid", "")
             };
-            if (!functions.TryGetValue(name, out var function)) Fail($"Unknown SQLite runtime call '{tokens[1].Text}'.", line, tokens[1].Column);
+            string[] statisticNames = ["DATA-CREATE", "DATA-ADD", "DATA-COUNT", "DATA-GET", "DATA-CLEAR", "DATA-DESTROY", "MEAN", "MEDIAN", "MODE", "TRIMMED-MEAN", "VARIANCE", "STD-DEV", "QUANTILE", "PERCENTILE", "IQR", "SKEWNESS", "KURTOSIS", "COVARIANCE", "PEARSON", "SPEARMAN", "LINEAR-REGRESSION", "REGRESSION-SLOPE", "REGRESSION-INTERCEPT", "REGRESSION-R-SQUARED", "POLY-FIT", "POLY-COEFFICIENT", "CURVE-FIT", "CURVE-PARAMETER", "INTERPOLATE", "T-TEST", "T-TEST-P-VALUE", "CHI-SQUARE-TEST", "CHI-SQUARE-P-VALUE", "PDF", "CDF", "PPF", "SAMPLE", "MOVING-AVERAGE", "AUTOCORRELATION", "QUADRATIC", "QUADRATIC-ROOT"];
+            int[] statisticArities = [0,2,1,2,1,1,1,1,1,2,2,2,2,2,1,1,1,3,2,2,2,0,0,0,3,1,4,1,4,2,0,2,0,3,3,3,3,2,2,3,1];
+            for (int i = 0; i < statisticNames.Length; i++)
+                functions.Add("STAT-" + statisticNames[i], ("rb_stat_" + statisticNames[i].ToLowerInvariant().Replace('-', '_'), i == 26 ? "SNNN" : new string('N', statisticArities[i])));
+            if (!functions.TryGetValue(name, out var function)) Fail($"Unknown SQLite or StatisticCore runtime call '{tokens[1].Text}'.", line, tokens[1].Column);
             int returningIndex = FindWord(tokens, "RETURNING", 2);
             int usingIndex = FindWord(tokens, "USING", 2);
             var arguments = new List<Token>();
@@ -290,8 +294,9 @@ public sealed class CobolLanguageCore : ILanguageCore
                 else
                 {
                     if (argument.Kind == TokenKind.Number) emittedArguments.Add(NormalizeNumber(argument.Text));
+                    else if (argument.Kind == TokenKind.Word && TryStatisticConstant(argument.Text) is { } constant) emittedArguments.Add(constant);
                     else if (argument.Kind == TokenKind.Word) emittedArguments.Add(RequireNumericVariable(argument, line).CName);
-                    else Fail("This SQLite argument must be numeric.", line, argument.Column);
+                    else Fail("This runtime argument must be numeric.", line, argument.Column);
                 }
             }
             if (returningIndex >= 0 && (returningIndex != tokens.Count - 2 || tokens[^1].Kind != TokenKind.Word))
@@ -306,6 +311,14 @@ public sealed class CobolLanguageCore : ILanguageCore
                         ? $"if (rb_sqlite_last_error() == SQLITE_OK) rb_sqlite_exec({EscapeCString(CreateTableSql(group))});"
                         : $"if ({returnTarget.CName} && rb_sqlite_exec({EscapeCString(CreateTableSql(group))}) != SQLITE_OK) {returnTarget.CName} = 0;");
         }
+
+        private static string? TryStatisticConstant(string name) => name.ToUpperInvariant() switch
+        {
+            "STAT-NORMAL" => "STAT_NORMAL",
+            "STAT-BINOMIAL" => "STAT_BINOMIAL",
+            "STAT-POISSON" => "STAT_POISSON",
+            _ => null
+        };
 
         private Variable RequireStringVariable(Token token, int line)
         {

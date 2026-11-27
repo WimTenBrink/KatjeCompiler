@@ -746,6 +746,7 @@ public sealed class PascalLanguageCore : ILanguageCore
                 "KEYBOARD_KEY_LEFT" => "1073741904", "KEYBOARD_KEY_RIGHT" => "1073741903", "KEYBOARD_KEY_UP" => "1073741906", "KEYBOARD_KEY_DOWN" => "1073741905",
                 "MOUSE_BUTTON_LEFT" => "1", "MOUSE_BUTTON_MIDDLE" => "2", "MOUSE_BUTTON_RIGHT" => "3",
                 "NETWORK_TCP" => "1", "NETWORK_UDP" => "2", "NETWORK_EVENT_CONNECTED" => "1", "NETWORK_EVENT_DATA" => "2", "NETWORK_EVENT_DISCONNECTED" => "3",
+                "STAT_NORMAL" => "1", "STAT_BINOMIAL" => "2", "STAT_POISSON" => "3",
                 "SERIAL_EVENT_DATA" => "1",
                 "DISK_ATTRIBUTE_DIRECTORY" => "1", "DISK_ATTRIBUTE_HIDDEN" => "2", "DISK_ATTRIBUTE_READ_ONLY" => "4", "DISK_ATTRIBUTE_FILE" => "8",
                 "SERIAL_DEFAULT_BAUD" => "9600", "SERIAL_FAST_BAUD" => "115200",
@@ -768,6 +769,7 @@ public sealed class PascalLanguageCore : ILanguageCore
             string StringArg(int index) => args.ElementAtOrDefault(index) is Expression expression && expression.IsString
                 ? expression.Code
                 : throw new LanguageSyntaxException(new LanguageDiagnostic($"Function '{function.Text}' requires a string argument at position {index + 1}.", function.Line, function.Column));
+            if (TryTranslateStatisticFunction(function, args, out Expression statisticCall)) return statisticCall;
             return name switch
             {
                 "sin" or "cos" or "tan" or "atan" or "arctan" or "asin" or "arcsin" or "acos" or "arccos" or "sqrt" or "log" or "log10" or "ln" or "exp" or "fabs" or "floor" or "ceil" or "round" or "trunc" or "abs" when args.Count == 1 => new Expression(name switch
@@ -953,6 +955,23 @@ public sealed class PascalLanguageCore : ILanguageCore
                 "crc32" when args.Count == 1 => new Expression($"rb_crypto_crc32_text({StringArg(0)})"),
                 _ => TranslateUserFunction(function, args)
             };
+        }
+
+        private static bool TryTranslateStatisticFunction(Token function, IReadOnlyList<Expression> arguments, out Expression result)
+        {
+            string[] suffixes = ["datacreate", "dataadd", "datacount", "dataget", "dataclear", "datadestroy", "mean", "median", "mode", "trimmedmean", "variance", "stddev", "quantile", "percentile", "iqr", "skewness", "kurtosis", "covariance", "pearson", "spearman", "linearregression", "regressionslope", "regressionintercept", "regressionrsquared", "polyfit", "polycoefficient", "curvefit", "curveparameter", "interpolate", "ttest", "ttestpvalue", "chisquaretest", "chisquarepvalue", "pdf", "cdf", "ppf", "sample", "movingaverage", "autocorrelation", "quadratic", "quadraticroot"];
+            string[] apiNames = ["data_create", "data_add", "data_count", "data_get", "data_clear", "data_destroy", "mean", "median", "mode", "trimmed_mean", "variance", "std_dev", "quantile", "percentile", "iqr", "skewness", "kurtosis", "covariance", "pearson", "spearman", "linear_regression", "regression_slope", "regression_intercept", "regression_r_squared", "poly_fit", "poly_coefficient", "curve_fit", "curve_parameter", "interpolate", "t_test", "t_test_p_value", "chi_square_test", "chi_square_p_value", "pdf", "cdf", "ppf", "sample", "moving_average", "autocorrelation", "quadratic", "quadratic_root"];
+            int[] arities = [0,2,1,2,1,1,1,1,1,2,2,2,2,2,1,1,1,3,2,2,2,0,0,0,3,1,4,1,4,2,0,2,0,3,3,3,3,2,2,3,1];
+            string name = function.Text.ToLowerInvariant();
+            int index = name.StartsWith("stat", StringComparison.Ordinal) ? Array.IndexOf(suffixes, name[4..]) : -1;
+            if (index < 0) { result = default; return false; }
+            if (arguments.Count != arities[index])
+                throw new LanguageSyntaxException(new LanguageDiagnostic($"Function '{function.Text}' expects {arities[index]} argument(s), but received {arguments.Count}.", function.Line, function.Column));
+            string[] values = arguments.Select(argument => argument.Code).ToArray();
+            if (index == 26 && !arguments[0].IsString)
+                throw new LanguageSyntaxException(new LanguageDiagnostic("StatCurveFit requires a string expression as its first argument.", function.Line, function.Column));
+            result = new Expression($"rb_stat_{apiNames[index]}({string.Join(", ", values)})");
+            return true;
         }
 
         private Expression TranslateUserFunction(Token function, IReadOnlyList<Expression> arguments)

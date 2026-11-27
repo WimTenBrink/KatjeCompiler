@@ -30,6 +30,7 @@ global using RuntimeCore.Graphics;
 global using RuntimeCore.Chart;
 global using RuntimeCore.Json;
 global using RuntimeCore.Math;
+global using RuntimeCore.Statistic;
 global using RuntimeCore.SQLite;
 global using RuntimeCore.Integers;
 global using RuntimeCore.FloatingPoint;

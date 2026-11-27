@@ -69,5 +69,6 @@
     <Project Path="Core/Runtime/NetworkCore/NetworkCore.csproj" />
     <Project Path="Core/Runtime/SerialCore/SerialCore.csproj" />
     <Project Path="Core/Runtime/SysInfoCore/SysInfoCore.csproj" />
+    <Project Path="Core/StatisticCore/StatisticCore.csproj" />
   </Folder>
 </Solution>

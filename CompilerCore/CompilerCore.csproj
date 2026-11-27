@@ -37,6 +37,7 @@
     <ProjectReference Include="..\Core\ChartCore\ChartCore.csproj" />
     <ProjectReference Include="..\Core\JsonCore\JsonCore.csproj" />
     <ProjectReference Include="..\Core\MathCore\MathCore.csproj" />
+    <ProjectReference Include="..\Core\StatisticCore\StatisticCore.csproj" />
     <ProjectReference Include="..\Core\SQLiteCore\SQLiteCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\IntegersCore\IntegersCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\FloatingPointCore\FloatingPointCore.csproj" />

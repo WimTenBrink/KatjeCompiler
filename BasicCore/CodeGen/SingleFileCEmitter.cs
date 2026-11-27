@@ -488,6 +488,7 @@ public sealed class SingleFileCEmitter
         "KEYBOARD_KEY_LEFT" => "1073741904", "KEYBOARD_KEY_RIGHT" => "1073741903", "KEYBOARD_KEY_UP" => "1073741906", "KEYBOARD_KEY_DOWN" => "1073741905",
         "MOUSE_BUTTON_LEFT" => "1", "MOUSE_BUTTON_MIDDLE" => "2", "MOUSE_BUTTON_RIGHT" => "3",
         "NETWORK_TCP" => "1", "NETWORK_UDP" => "2", "NETWORK_EVENT_CONNECTED" => "1", "NETWORK_EVENT_DATA" => "2", "NETWORK_EVENT_DISCONNECTED" => "3",
+        "STAT_NORMAL" => "1", "STAT_BINOMIAL" => "2", "STAT_POISSON" => "3",
         "DISK_ATTRIBUTE_DIRECTORY" => "1", "DISK_ATTRIBUTE_HIDDEN" => "2", "DISK_ATTRIBUTE_READ_ONLY" => "4", "DISK_ATTRIBUTE_FILE" => "8",
         "SERIAL_DEFAULT_BAUD" => "9600", "SERIAL_FAST_BAUD" => "115200",
         _ => null
@@ -515,7 +516,21 @@ public sealed class SingleFileCEmitter
         string[] args = call.Arguments.Select(Expression).ToArray();
         string arg(int index) => args.ElementAtOrDefault(index) ?? "0";
         string str(int index) => StringExpression(call.Arguments.ElementAtOrDefault(index) ?? new StringExpression(string.Empty));
-        return call.Name.ToUpperInvariant() switch
+        string callName = call.Name.ToUpperInvariant();
+        if (callName.StartsWith("STAT_", StringComparison.Ordinal))
+        {
+            string[] statisticNames = ["DATA_CREATE", "DATA_ADD", "DATA_COUNT", "DATA_GET", "DATA_CLEAR", "DATA_DESTROY", "MEAN", "MEDIAN", "MODE", "TRIMMED_MEAN", "VARIANCE", "STD_DEV", "QUANTILE", "PERCENTILE", "IQR", "SKEWNESS", "KURTOSIS", "COVARIANCE", "PEARSON", "SPEARMAN", "LINEAR_REGRESSION", "REGRESSION_SLOPE", "REGRESSION_INTERCEPT", "REGRESSION_R_SQUARED", "POLY_FIT", "POLY_COEFFICIENT", "CURVE_FIT", "CURVE_PARAMETER", "INTERPOLATE", "T_TEST", "T_TEST_P_VALUE", "CHI_SQUARE_TEST", "CHI_SQUARE_P_VALUE", "PDF", "CDF", "PPF", "SAMPLE", "MOVING_AVERAGE", "AUTOCORRELATION", "QUADRATIC", "QUADRATIC_ROOT"];
+            int[] statisticArities = [0,2,1,2,1,1,1,1,1,2,2,2,2,2,1,1,1,3,2,2,2,0,0,0,3,1,4,1,4,2,0,2,0,3,3,3,3,2,2,3,1];
+            string suffix = callName[5..];
+            int index = Array.IndexOf(statisticNames, suffix);
+            if (index >= 0)
+            {
+                if (call.Arguments.Count != statisticArities[index]) throw new InvalidOperationException($"{call.Name} expects {statisticArities[index]} argument(s).");
+                string[] statisticArgs = call.Arguments.Select((item, i) => index == 26 && i == 0 ? str(0) : Expression(item)).ToArray();
+                return $"rb_stat_{suffix.ToLowerInvariant()}({string.Join(", ", statisticArgs)})";
+            }
+        }
+        return callName switch
         {
             "ABS" => $"rb_math_abs({arg(0)})", "INT" => $"rb_math_floor({arg(0)})", "SGN" => $"rb_math_sign({arg(0)})",
             "SQR" or "SQRT" => $"rb_math_sqrt({arg(0)})", "SIN" => $"rb_math_sin({arg(0)})", "COS" => $"rb_math_cos({arg(0)})", "TAN" => $"rb_math_tan({arg(0)})",
