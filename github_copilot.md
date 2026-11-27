@@ -18,8 +18,8 @@
 * **Reuse project:** If the project Browser.csproj is available, use it as a starting point for new WinForms applications.
 
 ### 1.0 KatjeCompiler Core architecture
-* Keep the three repositories checked out as siblings: `C:\Projects\FacePage` (`FacePage.slnx`) owns the other applications, `C:\Projects\KatjeCompiler` (`KatjeCompiler.slnx`) owns BasicStudio and its language/runtime cores, and `C:\Projects\KatjeShared` (`KatjeShared.slnx`) owns shared class libraries.
-* KatjeCompiler uses `https://gitrepos.org/katje/KatjeCompiler.git`; shared libraries use `https://gitrepos.org/katje/KatjeShared.git`. Both consumer solutions include project references to the same KatjeShared checkout. Do not copy shared project source into either consumer repository; document the sibling-checkout prerequisite for builds.
+* `C:\Projects\KatjeCompiler` (`KatjeCompiler.slnx`) owns BasicStudio, its language/runtime cores, and the support projects under `SharedLibraries/`. KatjeCompiler must build without a sibling KatjeShared checkout.
+* KatjeCompiler uses `https://gitrepos.org/katje/KatjeCompiler.git`. Components needed from KatjeShared are maintained as solution-local copies under `SharedLibraries/`; do not add project references outside this repository. NuGet dependencies remain package references and are restored normally.
 * Group language Core projects under the solution folder `/Core/Language/` and runtime Core projects under `/Core/Runtime/`; keep their established project paths and do not mix the two groups.
 * `LanguageCore` is the merged language-contract and registry library. It must not reference individual language implementation projects. Individual `ILanguageCore` implementations remain in separate assemblies and reference `LanguageCore`.
 * `RuntimeCore` is the merged runtime-contract and composer library. It must not reference individual runtime implementation projects. Individual `IRuntimeCore` implementations remain in separate assemblies and reference `RuntimeCore`.

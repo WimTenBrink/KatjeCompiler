@@ -1,13 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>14</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <RootNamespace>KatjeCompiler.AI</RootNamespace>
-    <AssemblyName>KatjeCompiler.AI</AssemblyName>
   </PropertyGroup>
+
   <ItemGroup>
-    <ProjectReference Include="..\..\..\KatjeShared\Desktop.Logging\Desktop.Logging.csproj" />
+    <None Include="..\README.md" Link="README.md" />
   </ItemGroup>
+
 </Project>

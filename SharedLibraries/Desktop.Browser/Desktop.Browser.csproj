@@ -5,10 +5,9 @@
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
-    <RootNamespace>KatjeCompiler.Documents</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\KatjeShared\Desktop.WinForms\Desktop.WinForms.csproj" />
-    <Compile Include="..\..\..\KatjeShared\Desktop.WinForms\globalusing.cs" Link="globalusing.cs" />
+    <ProjectReference Include="..\..\AiProviders\KatjeCompiler.AI.csproj" />
+    <ProjectReference Include="..\Desktop.WinForms\Desktop.WinForms.csproj" />
   </ItemGroup>
 </Project>

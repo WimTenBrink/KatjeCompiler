@@ -6,14 +6,7 @@ BasicStudio is a Windows MDI IDE for BASIC, C, Pascal, Fortran 77, ALGOL 60, For
 
 ## Repository layout
 
-This repository is designed to be checked out beside the shared-library repository:
-
-```text
-C:\Projects\KatjeCompiler\
-C:\Projects\KatjeShared\
-```
-
-Clone `https://gitrepos.org/katje/KatjeShared.git` to `C:\Projects\KatjeShared` before building. Compiler and language/runtime project references to shared libraries use that sibling checkout, so changes made there are the same source consumed by KatjeCompiler.
+This solution is self-contained with respect to the KatjeShared solution. The support projects used by KatjeCompiler live under `SharedLibraries/` and are built from this repository; no sibling KatjeShared checkout is required. NuGet package restore is still required.
 
 Build from this checkout with:
 

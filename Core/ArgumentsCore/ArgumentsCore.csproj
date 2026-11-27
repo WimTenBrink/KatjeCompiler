@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>14</LangVersion>
@@ -7,6 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\RuntimeCore\RuntimeCore.csproj" />
-    <ProjectReference Include="..\..\..\KatjeShared\Katje.Dependencies\Katje.Dependencies.csproj" />
+
   </ItemGroup>
 </Project>

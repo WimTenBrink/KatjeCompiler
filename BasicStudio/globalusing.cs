@@ -9,7 +9,6 @@ global using System.Threading.Channels;
 global using Desktop.Browser;
 global using Desktop.Logging;
 global using Desktop.WinForms;
-global using Katje.Shared;
 global using Microsoft.Extensions.DependencyInjection;
 global using KatjeCompiler.AI;
 global using KatjeCompiler.AI.Providers;
