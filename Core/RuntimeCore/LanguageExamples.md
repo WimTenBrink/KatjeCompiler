@@ -16,11 +16,11 @@ This guide shows the native syntax currently mapped by each language frontend to
 | JsonCore | BASIC, C, Pascal, PL/M, Modula-2, RATFOR |
 | MathCore | BASIC, C, Pascal, Modula-2 |
 | SQLiteCore | C API only; SQLCore compiles its own in-process pipeline and is not SQLite |
-| Integer types | C API only |
-| Floating-point types | C API only |
-| Boolean values | C API only |
-| String values | C API only |
-| Regular expressions | C API only |
+| Integer types | C, BASIC, Pascal, PL/M, Modula-2, RATFOR |
+| Floating-point types | C, BASIC, Pascal, PL/M, Modula-2, RATFOR |
+| Boolean values | C, BASIC, Pascal, PL/M, Modula-2, RATFOR |
+| String values | C, BASIC, Pascal, PL/M, Modula-2, RATFOR |
+| Regular expressions | C, PL/M, Modula-2, RATFOR |
 | Lua procedural subset | C standard library output; no shared runtime bindings |
 | Rexx procedural subset | C standard library output; no shared runtime bindings |
 
@@ -28,15 +28,15 @@ Lua and Rexx currently generate standard-library C output and have no native sha
 
 ## Integer, floating-point, boolean, string, and regex cores
 
-These portable C helpers are currently available to C projects only:
+C source uses the documented helper APIs directly. PL/M, Modula-2, and RATFOR expose the native names below for the same selected runtime helpers:
 
-| Runtime core | C API | Contract |
-|---|---|---|
-| Integer types | `int rb_integer_parse_i64(const char *, int64_t *)`, `int rb_integer_parse_u64(const char *, uint64_t *)`, `int rb_integer_format_i64(int64_t, char *, size_t)`, `int rb_integer_format_u64(uint64_t, char *, size_t)` | Strict base-10 parsing with range checks and bounded formatting. |
-| Floating-point types | `int rb_float_parse(const char *, double *)`, `int rb_float_format(double, int, char *, size_t)` | Finite decimal values only; output precision is clamped to 1..17 significant digits. |
-| Boolean values | `int rb_boolean_parse(const char *, int *)`, `const char *rb_boolean_format(int)` | Accepts case-insensitive `true`/`false` and `1`/`0`; emits lowercase text. |
-| String values | `size_t rb_string_length(const char *)`, `int rb_string_copy(char *, size_t, const char *)`, `int rb_string_concat(char *, size_t, const char *, const char *)`, `int rb_string_equals(const char *, const char *)` | Null-checked, capacity-bounded C-string helpers; concatenation output must not alias either input. |
-| Regular expressions | `int rb_regex_match(const char *, const char *)`, `int rb_regex_search(const char *, const char *)` | Returns 1 for a match, 0 for no match, and -1 for an invalid pattern or bounded-work limit. Supports `.`, `^`, `$`, character classes/ranges, `\\d`/`\\w`/`\\s`, and `*`, `+`, `?`; groups, alternation, and counted repetition are not implemented. |
+| Runtime core | Native calls in PL/M, Modula-2, and RATFOR | C API | Contract |
+|---|---|---|---|
+| Integer types | `PARSE_INT64(text, output)`, `PARSE_UINT64(text, output)`, `FORMAT_INT64(value, buffer, capacity)`, `FORMAT_UINT64(value, buffer, capacity)` | `rb_integer_parse_i64/u64`, `rb_integer_format_i64/u64` | Strict base-10 parsing with range checks and bounded formatting. PL/M uses `INT64`/`UINT64`; Modula-2 uses `INTEGER64`/`CARDINAL64`; RATFOR passes pointers explicitly. |
+| Floating-point types | `PARSE_REAL(text, output)`, `FORMAT_REAL(value, precision, buffer, capacity)` | `rb_float_parse`, `rb_float_format` | Finite decimal values only; output precision is clamped to 1..17 significant digits. |
+| Boolean values | `PARSE_BOOLEAN(text, output)`, `BOOLEAN_TEXT(value)` | `rb_boolean_parse`, `rb_boolean_format` | Accepts case-insensitive `true`/`false` and `1`/`0`; emits lowercase text. |
+| String values | `STRING_LENGTH(value)`, `STRING_COPY(output, capacity, value)`, `STRING_CONCAT(output, capacity, left, right)`, `STRING_EQUALS(left, right)` | `rb_string_length/copy/concat/equals` | Null-checked, capacity-bounded C-string helpers; concatenation output must not alias either input. PL/M buffers are BYTE arrays; Modula-2 buffers are ARRAY OF CHAR. |
+| Regular expressions | `REGEX_MATCH(text, pattern)`, `REGEX_SEARCH(text, pattern)` | `rb_regex_match`, `rb_regex_search` | Bounded literal/prefix matching; this implementation is not a full regular-expression engine. |
 
 The integer and floating-point C APIs complement Pascal's native sized scalar declarations. Existing date/time APIs accept `strftime`-style format strings; formats are interpreted by the target C runtime and may vary by platform.
 

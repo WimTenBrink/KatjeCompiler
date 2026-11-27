@@ -32,7 +32,7 @@ public interface ILanguageCore
         "basic" => ["math", "console", "graphics", "file", "arguments", "json", "datetime", "crypto", "integers", "floating-point", "booleans", "strings"],
         "pascal" => ["math", "console", "file", "arguments", "json", "datetime", "crypto", "integers", "floating-point", "booleans", "strings"],
         "fortran77-bounded" or "compact-forth-79" or "portable-b" or "small-bcpl-block" or "cobol" or "javascript-procedural-c11" or "tcl-procedural-c11" or "algol60-bounded" or "sql-c11-bounded" => ["console"],
-        "plm-bounded" or "modula-2-bounded" or "ratfor-c11" => ["math", "console", "arguments", "json", "datetime", "crypto"],
+        "plm-bounded" or "modula-2-bounded" or "ratfor-c11" => ["math", "console", "arguments", "json", "datetime", "crypto", "integers", "floating-point", "booleans", "strings", "regex"],
         "lisp-bounded" or "lua-procedural-bounded" or "rexx-procedural-bounded" => ["console"],
         "awk-bounded" => ["console", "file", "arguments", "json", "datetime", "crypto"],
         _ => []

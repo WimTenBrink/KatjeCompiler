@@ -2,12 +2,12 @@ namespace PlmCore;
 
 public sealed class PlmLanguageCore : ILanguageCore
 {
-    private static readonly string[] Words = ["DECLARE", "BYTE", "ADDRESS", "INTEGER", "REAL", "PROCEDURE", "DO", "WHILE", "TO", "BY", "END", "IF", "THEN", "ELSE", "CALL", "RETURN", "PRINT", "READ", "AND", "OR", "NOT", "TRUE", "FALSE", "ARG_COUNT", "ARG", "DATETIME_NOW", "JSON_READ_FILE", "JSON_WRITE_FILE", "JSON_WRITE_STRING_FILE", "JSON_GET_STRING", "JSON_GET_NUMBER", "JSON_GET_BOOLEAN", "JSON_ENCODE_STRING", "CRYPTO_SHA1", "CRYPTO_SHA224", "CRYPTO_SHA256", "CRYPTO_BASE64_ENCODE", "CRYPTO_BASE64_DECODE", "CRYPTO_HEX_ENCODE", "CRYPTO_HEX_DECODE", "CRYPTO_CRC32"];
+    private static readonly string[] Words = ["DECLARE", "BYTE", "ADDRESS", "INTEGER", "INT64", "UINT64", "REAL", "BOOLEAN", "PROCEDURE", "DO", "WHILE", "TO", "BY", "END", "IF", "THEN", "ELSE", "CALL", "RETURN", "PRINT", "READ", "AND", "OR", "NOT", "TRUE", "FALSE", "ARG_COUNT", "ARG", "DATETIME_NOW", "JSON_READ_FILE", "JSON_WRITE_FILE", "JSON_WRITE_STRING_FILE", "JSON_GET_STRING", "JSON_GET_NUMBER", "JSON_GET_BOOLEAN", "JSON_ENCODE_STRING", "CRYPTO_SHA1", "CRYPTO_SHA224", "CRYPTO_SHA256", "CRYPTO_BASE64_ENCODE", "CRYPTO_BASE64_DECODE", "CRYPTO_HEX_ENCODE", "CRYPTO_HEX_DECODE", "CRYPTO_CRC32", "PARSE_INT64", "PARSE_UINT64", "FORMAT_INT64", "FORMAT_UINT64", "PARSE_REAL", "FORMAT_REAL", "PARSE_BOOLEAN", "BOOLEAN_TEXT", "STRING_LENGTH", "STRING_COPY", "STRING_CONCAT", "STRING_EQUALS", "REGEX_MATCH", "REGEX_SEARCH"];
 
     private static readonly SyntaxHighlightingRule[] Rules = [
-        new(@"(?i)\b(ARG_COUNT|ARG|DATETIME_NOW|JSON_[A-Z_]+|CRYPTO_[A-Z0-9_]+)\b", SyntaxTokenCategory.Function),
+        new(@"(?i)\b(ARG_COUNT|ARG|DATETIME_NOW|JSON_[A-Z_]+|CRYPTO_[A-Z0-9_]+|PARSE_[A-Z0-9_]+|FORMAT_[A-Z0-9_]+|BOOLEAN_TEXT|STRING_[A-Z_]+|REGEX_[A-Z_]+)\b", SyntaxTokenCategory.Function),
         new(@"(?i)\b(DECLARE|PROCEDURE|DO|WHILE|TO|BY|END|IF|THEN|ELSE|CALL|RETURN|PRINT|READ)\b", SyntaxTokenCategory.Keyword),
-        new(@"(?i)\b(BYTE|ADDRESS|INTEGER|REAL)\b", SyntaxTokenCategory.Type),
+        new(@"(?i)\b(BYTE|ADDRESS|INTEGER|INT64|UINT64|REAL|BOOLEAN)\b", SyntaxTokenCategory.Type),
         new("\"(?:\\\\.|[^\"\\\\])*\"", SyntaxTokenCategory.String),
         new(@"\b\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?\b", SyntaxTokenCategory.Number),
         new(@"(?s)/\*.*?\*/|//[^\r\n]*", SyntaxTokenCategory.Comment)
@@ -129,9 +129,11 @@ internal sealed class PlmParser
         {
             "BYTE" => ("uint8_t", "%u"),
             "ADDRESS" => ("uintptr_t", "%llu"),
-            "INTEGER" => ("int32_t", "%d"),
+            "INTEGER" or "BOOLEAN" => ("int32_t", "%d"),
+            "INT64" => ("int64_t", "%lld"),
+            "UINT64" => ("uint64_t", "%llu"),
             "REAL" => ("double", "%.17g"),
-            _ => throw Syntax(type, $"Unsupported declaration type '{type.Text}'. Supported types are BYTE, ADDRESS, INTEGER, and REAL.")
+            _ => throw Syntax(type, $"Unsupported declaration type '{type.Text}'. Supported types are BYTE, ADDRESS, INTEGER, INT64, UINT64, BOOLEAN, and REAL.")
         };
         Expect(";");
         foreach ((PlmToken token, int length) in names)
@@ -275,6 +277,8 @@ internal sealed class PlmParser
                 _position++; Expect("("); string index = ParseExpression(); Expect(")");
                 _needsArgs = true; items.Add(("rb_args_get((int)(" + index + "))", null, true));
             }
+            else if (Is("BOOLEAN_TEXT") && Peek(1).Text == "(")
+                items.Add((ParseRuntimeIntrinsic(Take()), null, true));
             else { string expression = ParseExpression(); items.Add((expression, null, false)); }
         } while (Match(","));
         Expect(")"); Expect(";");
@@ -307,6 +311,53 @@ internal sealed class PlmParser
     {
         string intrinsic = name.Text.ToUpperInvariant();
         Expect("(");
+        if (intrinsic is "PARSE_INT64" or "PARSE_UINT64" or "PARSE_REAL" or "PARSE_BOOLEAN")
+        {
+            string text = ReadTextPointer(); Expect(","); PlmToken target = ExpectIdentifier(); PlmVariable variable = GetVariable(target);
+            string type = intrinsic switch { "PARSE_INT64" => "int64_t", "PARSE_UINT64" => "uint64_t", "PARSE_REAL" => "double", _ => "int32_t" };
+            if (variable.IsArray || variable.CType != type) Error(target, $"{intrinsic} requires a scalar {type} output variable.");
+            Expect(")");
+            string helper = intrinsic switch { "PARSE_INT64" => "rb_integer_parse_i64", "PARSE_UINT64" => "rb_integer_parse_u64", "PARSE_REAL" => "rb_float_parse", _ => "rb_boolean_parse" };
+            string prototype = intrinsic switch { "PARSE_INT64" => "int rb_integer_parse_i64(const char*,int64_t*);", "PARSE_UINT64" => "int rb_integer_parse_u64(const char*,uint64_t*);", "PARSE_REAL" => "int rb_float_parse(const char*,double*);", _ => "int rb_boolean_parse(const char*,int*);" };
+            _needsStdint |= intrinsic is "PARSE_INT64" or "PARSE_UINT64"; _runtimePrototypes.Add(prototype);
+            return $"{helper}({text},&{variable.Name})";
+        }
+        if (intrinsic is "FORMAT_INT64" or "FORMAT_UINT64" or "FORMAT_REAL")
+        {
+            string value = ParseExpression(); Expect(",");
+            string? precision = intrinsic == "FORMAT_REAL" ? ParseExpression() : null;
+            if (precision is not null) Expect(",");
+            string buffer = ReadByteBuffer(); Expect(","); string capacity = ParseExpression(); Expect(")");
+            string helper = intrinsic switch { "FORMAT_INT64" => "rb_integer_format_i64", "FORMAT_UINT64" => "rb_integer_format_u64", _ => "rb_float_format" };
+            string prototype = intrinsic switch { "FORMAT_INT64" => "int rb_integer_format_i64(int64_t,char*,size_t);", "FORMAT_UINT64" => "int rb_integer_format_u64(uint64_t,char*,size_t);", _ => "int rb_float_format(double,int,char*,size_t);" };
+            _needsStdint |= intrinsic is "FORMAT_INT64" or "FORMAT_UINT64"; _runtimePrototypes.Add(prototype);
+            return intrinsic == "FORMAT_REAL" ? $"{helper}((double)({value}),(int)({precision}),{buffer},(size_t)({capacity}))" : $"{helper}({value},{buffer},(size_t)({capacity}))";
+        }
+        if (intrinsic == "BOOLEAN_TEXT")
+        {
+            string value = ParseExpression(); Expect(")"); _runtimePrototypes.Add("const char *rb_boolean_format(int);"); return $"rb_boolean_format((int)({value}))";
+        }
+        if (intrinsic == "STRING_LENGTH")
+        {
+            string text = ReadTextPointer(); Expect(")"); _runtimePrototypes.Add("size_t rb_string_length(const char*);"); return $"rb_string_length({text})";
+        }
+        if (intrinsic is "STRING_COPY" or "STRING_CONCAT")
+        {
+            string output = ReadByteBuffer(); Expect(","); string capacity = ParseExpression(); Expect(",");
+            string left = ReadTextPointer(); string arguments;
+            if (intrinsic == "STRING_CONCAT") { Expect(","); string right = ReadTextPointer(); arguments = $"{left},{right}"; }
+            else arguments = left;
+            Expect(")"); string helper = intrinsic == "STRING_COPY" ? "rb_string_copy" : "rb_string_concat";
+            string prototype = intrinsic == "STRING_COPY" ? "int rb_string_copy(char*,size_t,const char*);" : "int rb_string_concat(char*,size_t,const char*,const char*);";
+            _runtimePrototypes.Add(prototype); return $"{helper}({output},(size_t)({capacity}),{arguments})";
+        }
+        if (intrinsic == "STRING_EQUALS" || intrinsic is "REGEX_MATCH" or "REGEX_SEARCH")
+        {
+            string left = ReadTextPointer(); Expect(","); string right = ReadTextPointer(); Expect(")");
+            string helper = intrinsic switch { "STRING_EQUALS" => "rb_string_equals", "REGEX_MATCH" => "rb_regex_match", _ => "rb_regex_search" };
+            string prototype = intrinsic switch { "STRING_EQUALS" => "int rb_string_equals(const char*,const char*);", "REGEX_MATCH" => "int rb_regex_match(const char*,const char*);", _ => "int rb_regex_search(const char*,const char*);" };
+            _runtimePrototypes.Add(prototype); return $"{helper}({left},{right})";
+        }
         if (intrinsic == "JSON_READ_FILE")
         {
             string path = ReadTextPointer(); Expect(","); string output = ReadByteBuffer(); Expect(","); string capacity = ParseExpression(); Expect(")");
@@ -377,6 +428,7 @@ internal sealed class PlmParser
     private string ReadTextPointer()
     {
         if (Current.Kind == PlmTokenKind.String) return Take().Text;
+        if (Is("BOOLEAN_TEXT") && Peek(1).Text == "(") return ParseRuntimeIntrinsic(Take());
         PlmToken token = ExpectIdentifier(); PlmVariable variable = GetVariable(token);
         if (!variable.IsArray || variable.CType != "uint8_t") Error(token, "Text arguments must be string literals or BYTE arrays.");
         return "(const char*)" + variable.Name;
@@ -397,7 +449,11 @@ internal sealed class PlmParser
         return "(char*)" + variable.Name;
     }
 
-    private static bool IsJsonCryptoIntrinsic(string name) => name.StartsWith("JSON_", StringComparison.OrdinalIgnoreCase) || name.StartsWith("CRYPTO_", StringComparison.OrdinalIgnoreCase);
+    private static bool IsRuntimeIntrinsic(string name) => name.StartsWith("JSON_", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("CRYPTO_", StringComparison.OrdinalIgnoreCase)
+        || name.ToUpperInvariant() is "PARSE_INT64" or "PARSE_UINT64" or "FORMAT_INT64" or "FORMAT_UINT64"
+            or "PARSE_REAL" or "FORMAT_REAL" or "PARSE_BOOLEAN" or "BOOLEAN_TEXT"
+            or "STRING_LENGTH" or "STRING_COPY" or "STRING_CONCAT" or "STRING_EQUALS" or "REGEX_MATCH" or "REGEX_SEARCH";
 
     private string ParseExpression(int minimumPrecedence = 0)
     {
@@ -409,7 +465,7 @@ internal sealed class PlmParser
         else if (IsWord(token, "NOT") || token.Text is "+" or "-") left = (IsWord(token, "NOT") ? "!" : token.Text) + "(" + ParseExpression(7) + ")";
         else if (token.Kind == PlmTokenKind.Identifier)
         {
-            if (IsJsonCryptoIntrinsic(token.Text)) left = ParseRuntimeIntrinsic(token);
+            if (IsRuntimeIntrinsic(token.Text)) left = ParseRuntimeIntrinsic(token);
             else if (IsWord(token, "ARG_COUNT")) { Expect("("); Expect(")"); _needsArgs = true; left = "rb_args_count()"; }
             else if (IsWord(token, "DATETIME_NOW")) { Expect("("); Expect(")"); _needsDateTime = true; left = "rb_datetime_now()"; }
             else if (IsWord(token, "ARG")) Error(token, "ARG(index) returns text and is supported as a PRINT item only.");

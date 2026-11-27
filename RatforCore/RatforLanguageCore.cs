@@ -9,6 +9,8 @@ public sealed class RatforLanguageCore : ILanguageCore
         "JSON_GET_BOOLEAN", "JSON_ENCODE_STRING", "JSON_WRITE_STRING_FILE", "DATETIME_NOW", "DATETIME_FORMAT", "DATETIME_PARSE_ISO8601",
         "rb_console_write_text", "rb_console_write_integer", "rb_console_newline", "rb_console_read_number",
         "CRYPTO_BASE64_ENCODE", "CRYPTO_BASE64_DECODE", "CRYPTO_HEX_ENCODE", "CRYPTO_HEX_DECODE", "CRYPTO_SHA1", "CRYPTO_SHA224", "CRYPTO_SHA256", "CRYPTO_CRC32",
+        "PARSE_INT64", "PARSE_UINT64", "FORMAT_INT64", "FORMAT_UINT64", "PARSE_REAL", "FORMAT_REAL", "PARSE_BOOLEAN", "BOOLEAN_TEXT",
+        "STRING_LENGTH", "STRING_COPY", "STRING_CONCAT", "STRING_EQUALS", "REGEX_MATCH", "REGEX_SEARCH",
         "{", "}", ".lt.", ".le.", ".eq.", ".ne.", ".ge.", ".gt.", ".and.", ".or.", ".not."
     ];
 
@@ -79,7 +81,21 @@ internal sealed class RatforTranslator
         ["CRYPTO_SHA1"] = ("rb_crypto_sha1", "int rb_crypto_sha1(const unsigned char *, size_t, char *, size_t);"),
         ["CRYPTO_SHA224"] = ("rb_crypto_sha224", "int rb_crypto_sha224(const unsigned char *, size_t, char *, size_t);"),
         ["CRYPTO_SHA256"] = ("rb_crypto_sha256", "int rb_crypto_sha256(const unsigned char *, size_t, char *, size_t);"),
-        ["CRYPTO_CRC32"] = ("rb_crypto_crc32", "uint32_t rb_crypto_crc32(const unsigned char *, size_t);")
+        ["CRYPTO_CRC32"] = ("rb_crypto_crc32", "uint32_t rb_crypto_crc32(const unsigned char *, size_t);"),
+        ["PARSE_INT64"] = ("rb_integer_parse_i64", "int rb_integer_parse_i64(const char *, int64_t *);"),
+        ["PARSE_UINT64"] = ("rb_integer_parse_u64", "int rb_integer_parse_u64(const char *, uint64_t *);"),
+        ["FORMAT_INT64"] = ("rb_integer_format_i64", "int rb_integer_format_i64(int64_t, char *, size_t);"),
+        ["FORMAT_UINT64"] = ("rb_integer_format_u64", "int rb_integer_format_u64(uint64_t, char *, size_t);"),
+        ["PARSE_REAL"] = ("rb_float_parse", "int rb_float_parse(const char *, double *);"),
+        ["FORMAT_REAL"] = ("rb_float_format", "int rb_float_format(double, int, char *, size_t);"),
+        ["PARSE_BOOLEAN"] = ("rb_boolean_parse", "int rb_boolean_parse(const char *, int *);"),
+        ["BOOLEAN_TEXT"] = ("rb_boolean_format", "const char *rb_boolean_format(int);"),
+        ["STRING_LENGTH"] = ("rb_string_length", "size_t rb_string_length(const char *);"),
+        ["STRING_COPY"] = ("rb_string_copy", "int rb_string_copy(char *, size_t, const char *);"),
+        ["STRING_CONCAT"] = ("rb_string_concat", "int rb_string_concat(char *, size_t, const char *, const char *);"),
+        ["STRING_EQUALS"] = ("rb_string_equals", "int rb_string_equals(const char *, const char *);"),
+        ["REGEX_MATCH"] = ("rb_regex_match", "int rb_regex_match(const char *, const char *);"),
+        ["REGEX_SEARCH"] = ("rb_regex_search", "int rb_regex_search(const char *, const char *);")
     };
 
     private readonly IReadOnlyList<RatToken> _tokens;
@@ -113,9 +129,11 @@ internal sealed class RatforTranslator
             .Select(item => item.token).ToArray();
         string[] usedBuiltins = builtinCalls.Select(token => Builtins[token.Text].CName).Distinct(StringComparer.Ordinal).ToArray();
         bool usesSize = builtinCalls.Any(token => Builtins[token.Text].Declaration.Contains("size_t", StringComparison.Ordinal));
-        bool usesUint = usedBuiltins.Contains("rb_crypto_crc32", StringComparer.Ordinal);
+        bool usesStdint = builtinCalls.Any(token => Builtins[token.Text].Declaration.Contains("int64_t", StringComparison.Ordinal)
+            || Builtins[token.Text].Declaration.Contains("uint64_t", StringComparison.Ordinal)
+            || Builtins[token.Text].Declaration.Contains("uint32_t", StringComparison.Ordinal));
         if (usesSize) result.AppendLine("#include <stddef.h>");
-        if (usesUint) result.AppendLine("#include <stdint.h>");
+        if (usesStdint) result.AppendLine("#include <stdint.h>");
         foreach (string function in usedBuiltins)
             result.AppendLine("static " + Builtins.First(pair => pair.Value.CName == function).Value.Declaration);
         if (_directives.Length > 0)

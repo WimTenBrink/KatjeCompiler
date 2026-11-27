@@ -2,13 +2,13 @@ namespace Modula2Core;
 
 public sealed class Modula2LanguageCore : ILanguageCore
 {
-    private static readonly string[] Words = ["MODULE", "IMPORT", "CONST", "TYPE", "RECORD", "ARRAY", "OF", "VAR", "PROCEDURE", "BEGIN", "END", "IF", "THEN", "ELSIF", "ELSE", "CASE", "WHILE", "DO", "REPEAT", "UNTIL", "FOR", "TO", "BY", "LOOP", "EXIT", "TRUE", "FALSE", "InOut", "RealInOut", "MathLib0", "ARG_COUNT", "ReadString", "ARG", "DATETIME_NOW", "JSON_READ_FILE", "JSON_WRITE_FILE", "JSON_WRITE_STRING_FILE", "JSON_GET_STRING", "JSON_GET_NUMBER", "JSON_GET_BOOLEAN", "JSON_ENCODE_STRING", "CRYPTO_SHA1", "CRYPTO_SHA224", "CRYPTO_SHA256", "CRYPTO_BASE64_ENCODE", "CRYPTO_BASE64_DECODE", "CRYPTO_HEX_ENCODE", "CRYPTO_HEX_DECODE", "CRYPTO_CRC32"];
+    private static readonly string[] Words = ["MODULE", "IMPORT", "CONST", "TYPE", "RECORD", "ARRAY", "OF", "VAR", "PROCEDURE", "BEGIN", "END", "IF", "THEN", "ELSIF", "ELSE", "CASE", "WHILE", "DO", "REPEAT", "UNTIL", "FOR", "TO", "BY", "LOOP", "EXIT", "TRUE", "FALSE", "InOut", "RealInOut", "MathLib0", "ARG_COUNT", "ReadString", "ARG", "DATETIME_NOW", "JSON_READ_FILE", "JSON_WRITE_FILE", "JSON_WRITE_STRING_FILE", "JSON_GET_STRING", "JSON_GET_NUMBER", "JSON_GET_BOOLEAN", "JSON_ENCODE_STRING", "CRYPTO_SHA1", "CRYPTO_SHA224", "CRYPTO_SHA256", "CRYPTO_BASE64_ENCODE", "CRYPTO_BASE64_DECODE", "CRYPTO_HEX_ENCODE", "CRYPTO_HEX_DECODE", "CRYPTO_CRC32", "INTEGER64", "CARDINAL64", "PARSE_INT64", "PARSE_UINT64", "FORMAT_INT64", "FORMAT_UINT64", "PARSE_REAL", "FORMAT_REAL", "PARSE_BOOLEAN", "BOOLEAN_TEXT", "STRING_LENGTH", "STRING_COPY", "STRING_CONCAT", "STRING_EQUALS", "REGEX_MATCH", "REGEX_SEARCH"];
 
 
     private static readonly SyntaxHighlightingRule[] Rules = [
-        new(@"(?i)\b(ARG_COUNT|ARG|DATETIME_NOW|JSON_[A-Z_]+|CRYPTO_[A-Z0-9_]+)\b", SyntaxTokenCategory.Function),
+        new(@"(?i)\b(ARG_COUNT|ARG|DATETIME_NOW|JSON_[A-Z_]+|CRYPTO_[A-Z0-9_]+|PARSE_[A-Z0-9_]+|FORMAT_[A-Z0-9_]+|BOOLEAN_TEXT|STRING_[A-Z_]+|REGEX_[A-Z_]+)\b", SyntaxTokenCategory.Function),
         new(@"(?i)\b(MODULE|IMPORT|CONST|TYPE|RECORD|ARRAY|OF|VAR|PROCEDURE|BEGIN|END|IF|THEN|ELSIF|ELSE|CASE|WHILE|DO|REPEAT|UNTIL|FOR|TO|BY|LOOP|EXIT)\b", SyntaxTokenCategory.Keyword),
-        new(@"(?i)\b(INTEGER|CARDINAL|REAL|BOOLEAN|CHAR)\b", SyntaxTokenCategory.Type),
+        new(@"(?i)\b(INTEGER|CARDINAL|INTEGER64|CARDINAL64|REAL|BOOLEAN|CHAR)\b", SyntaxTokenCategory.Type),
         new(@"\b(InOut|RealInOut|MathLib0)\.[A-Za-z_][A-Za-z0-9_]*", SyntaxTokenCategory.Function),
         new("\"(?:\\\\.|[^\"\\\\])*\"", SyntaxTokenCategory.String),
         new(@"\b\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?\b", SyntaxTokenCategory.Number),
@@ -207,10 +207,11 @@ internal sealed class ModulaParser
             {
                 cType = typeName.Text.ToUpperInvariant() switch
                 {
-                    "INTEGER" => "int32_t", "CARDINAL" => "uint32_t", "REAL" => "double", "BOOLEAN" => "int", "CHAR" => "char",
+                    "INTEGER" => "int32_t", "CARDINAL" => "uint32_t", "INTEGER64" => "int64_t", "CARDINAL64" => "uint64_t",
+                    "REAL" => "double", "BOOLEAN" => "int", "CHAR" => "char",
                     _ => throw Syntax(typeName, $"Unknown type '{typeName.Text}'. Declare it in TYPE first.")
                 };
-                if (cType is "int32_t" or "uint32_t") _needsStdint = true;
+                if (cType is "int32_t" or "uint32_t" or "int64_t" or "uint64_t") _needsStdint = true;
             }
             Expect(";");
             foreach (M2Token name in names)
@@ -378,11 +379,13 @@ internal sealed class ModulaParser
                 {
                     Take(); Expect("("); string index = ParseExpression(); Expect(")"); _needsArgs = true; text = "rb_args_get((int)(" + index + "))";
                 }
+                else if (Is("BOOLEAN_TEXT") && Peek(1).Text == "(")
+                    text = ParseRuntimeIntrinsic(Take());
                 else if (IsIdentifier() && GetVariable(Current) is { IsArray: true, ElementType: "char" } buffer)
                 {
                     Take(); text = "(const char*)" + buffer.Name;
                 }
-                else Error(Current, "WriteString accepts a string literal, ARRAY OF CHAR, or ARG(index).");
+                else Error(Current, "WriteString accepts a string literal, ARRAY OF CHAR, ARG(index), or BOOLEAN_TEXT(value).");
                 Expect(")"); Match(";"); _needsIo = true; _needsIoWriteText = true; output.Append("    rb_console_write_text(").Append(text).AppendLine(");"); return;
             }
             if (operation.Equals("WriteInt", StringComparison.OrdinalIgnoreCase))
@@ -427,6 +430,53 @@ internal sealed class ModulaParser
     {
         string intrinsic = name.Text.ToUpperInvariant();
         Expect("(");
+        if (intrinsic is "PARSE_INT64" or "PARSE_UINT64" or "PARSE_REAL" or "PARSE_BOOLEAN")
+        {
+            string text = ReadTextPointer(); Expect(","); M2Token target = ExpectIdentifier(); M2Variable variable = GetVariable(target);
+            string type = intrinsic switch { "PARSE_INT64" => "int64_t", "PARSE_UINT64" => "uint64_t", "PARSE_REAL" => "double", _ => "int" };
+            if (variable.IsArray || variable.CType != type) Error(target, $"{intrinsic} requires a scalar {type} output variable.");
+            Expect(")");
+            string helper = intrinsic switch { "PARSE_INT64" => "rb_integer_parse_i64", "PARSE_UINT64" => "rb_integer_parse_u64", "PARSE_REAL" => "rb_float_parse", _ => "rb_boolean_parse" };
+            string prototype = intrinsic switch { "PARSE_INT64" => "int rb_integer_parse_i64(const char*,int64_t*);", "PARSE_UINT64" => "int rb_integer_parse_u64(const char*,uint64_t*);", "PARSE_REAL" => "int rb_float_parse(const char*,double*);", _ => "int rb_boolean_parse(const char*,int*);" };
+            _needsStdint |= intrinsic is "PARSE_INT64" or "PARSE_UINT64"; _runtimePrototypes.Add(prototype);
+            return $"{helper}({text},&{variable.Name})";
+        }
+        if (intrinsic is "FORMAT_INT64" or "FORMAT_UINT64" or "FORMAT_REAL")
+        {
+            string value = ParseExpression(); Expect(",");
+            string? precision = intrinsic == "FORMAT_REAL" ? ParseExpression() : null;
+            if (precision is not null) Expect(",");
+            string buffer = ReadCharBuffer(); Expect(","); string capacity = ParseExpression(); Expect(")");
+            string helper = intrinsic switch { "FORMAT_INT64" => "rb_integer_format_i64", "FORMAT_UINT64" => "rb_integer_format_u64", _ => "rb_float_format" };
+            string prototype = intrinsic switch { "FORMAT_INT64" => "int rb_integer_format_i64(int64_t,char*,size_t);", "FORMAT_UINT64" => "int rb_integer_format_u64(uint64_t,char*,size_t);", _ => "int rb_float_format(double,int,char*,size_t);" };
+            _needsStdint |= intrinsic is "FORMAT_INT64" or "FORMAT_UINT64"; _runtimePrototypes.Add(prototype);
+            return intrinsic == "FORMAT_REAL" ? $"{helper}((double)({value}),(int)({precision}),{buffer},(size_t)({capacity}))" : $"{helper}({value},{buffer},(size_t)({capacity}))";
+        }
+        if (intrinsic == "BOOLEAN_TEXT")
+        {
+            string value = ParseExpression(); Expect(")"); _runtimePrototypes.Add("const char *rb_boolean_format(int);"); return $"rb_boolean_format((int)({value}))";
+        }
+        if (intrinsic == "STRING_LENGTH")
+        {
+            string text = ReadTextPointer(); Expect(")"); _runtimePrototypes.Add("size_t rb_string_length(const char*);"); return $"rb_string_length({text})";
+        }
+        if (intrinsic is "STRING_COPY" or "STRING_CONCAT")
+        {
+            string output = ReadCharBuffer(); Expect(","); string capacity = ParseExpression(); Expect(",");
+            string left = ReadTextPointer(); string arguments;
+            if (intrinsic == "STRING_CONCAT") { Expect(","); string right = ReadTextPointer(); arguments = $"{left},{right}"; }
+            else arguments = left;
+            Expect(")"); string helper = intrinsic == "STRING_COPY" ? "rb_string_copy" : "rb_string_concat";
+            string prototype = intrinsic == "STRING_COPY" ? "int rb_string_copy(char*,size_t,const char*);" : "int rb_string_concat(char*,size_t,const char*,const char*);";
+            _runtimePrototypes.Add(prototype); return $"{helper}({output},(size_t)({capacity}),{arguments})";
+        }
+        if (intrinsic == "STRING_EQUALS" || intrinsic is "REGEX_MATCH" or "REGEX_SEARCH")
+        {
+            string left = ReadTextPointer(); Expect(","); string right = ReadTextPointer(); Expect(")");
+            string helper = intrinsic switch { "STRING_EQUALS" => "rb_string_equals", "REGEX_MATCH" => "rb_regex_match", _ => "rb_regex_search" };
+            string prototype = intrinsic switch { "STRING_EQUALS" => "int rb_string_equals(const char*,const char*);", "REGEX_MATCH" => "int rb_regex_match(const char*,const char*);", _ => "int rb_regex_search(const char*,const char*);" };
+            _runtimePrototypes.Add(prototype); return $"{helper}({left},{right})";
+        }
         if (intrinsic == "JSON_READ_FILE")
         {
             string path = ReadTextPointer(); Expect(","); string output = ReadCharBuffer(); Expect(","); string capacity = ParseExpression(); Expect(")");
@@ -497,6 +547,7 @@ internal sealed class ModulaParser
     private string ReadTextPointer()
     {
         if (Current.Kind == M2TokenKind.String) return Take().Text;
+        if (Is("BOOLEAN_TEXT") && Peek(1).Text == "(") return ParseRuntimeIntrinsic(Take());
         M2Token token = ExpectIdentifier(); M2Variable variable = GetVariable(token);
         if (!variable.IsArray || variable.ElementType != "char") Error(token, "Text arguments must be string literals or ARRAY OF CHAR variables.");
         return "(const char*)" + variable.Name;
@@ -517,7 +568,11 @@ internal sealed class ModulaParser
         return "(char*)" + variable.Name;
     }
 
-    private static bool IsJsonCryptoIntrinsic(string name) => name.StartsWith("JSON_", StringComparison.OrdinalIgnoreCase) || name.StartsWith("CRYPTO_", StringComparison.OrdinalIgnoreCase);
+    private static bool IsRuntimeIntrinsic(string name) => name.StartsWith("JSON_", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("CRYPTO_", StringComparison.OrdinalIgnoreCase)
+        || name.ToUpperInvariant() is "PARSE_INT64" or "PARSE_UINT64" or "FORMAT_INT64" or "FORMAT_UINT64"
+            or "PARSE_REAL" or "FORMAT_REAL" or "PARSE_BOOLEAN" or "BOOLEAN_TEXT"
+            or "STRING_LENGTH" or "STRING_COPY" or "STRING_CONCAT" or "STRING_EQUALS" or "REGEX_MATCH" or "REGEX_SEARCH";
 
     private string ParseExpression(int minimumPrecedence = 0)
     {
@@ -528,7 +583,7 @@ internal sealed class ModulaParser
         else if (IsWord(token, "NOT") || token.Text is "+" or "-") left = (IsWord(token, "NOT") ? "!" : token.Text) + "(" + ParseExpression(7) + ")";
         else if (token.Kind == M2TokenKind.Identifier)
         {
-            if (IsJsonCryptoIntrinsic(token.Text)) left = ParseRuntimeIntrinsic(token);
+            if (IsRuntimeIntrinsic(token.Text)) left = ParseRuntimeIntrinsic(token);
             else if (token.Text.Equals("ARG_COUNT", StringComparison.OrdinalIgnoreCase))
             {
                 Expect("("); Expect(")"); _needsArgs = true; left = "rb_args_count()";
@@ -583,7 +638,8 @@ internal sealed class ModulaParser
         if (_types.TryGetValue(name, out string? type)) return type;
         return token.Text.ToUpperInvariant() switch
         {
-            "INTEGER" => SetStdint("int32_t"), "CARDINAL" => SetStdint("uint32_t"), "REAL" => "double", "BOOLEAN" => "int", "CHAR" => "char",
+            "INTEGER" => SetStdint("int32_t"), "CARDINAL" => SetStdint("uint32_t"), "INTEGER64" => SetStdint("int64_t"), "CARDINAL64" => SetStdint("uint64_t"),
+            "REAL" => "double", "BOOLEAN" => "int", "CHAR" => "char",
             _ => throw Syntax(token, $"Unknown type '{token.Text}' in declaration '{at.Text}'.")
         };
     }

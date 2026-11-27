@@ -129,31 +129,36 @@ STOP RUN.
 
 ## PL/M (`.plm`)
 
-PL/M supports bounded JSON and CryptoCore buffer intrinsics, arguments, and current epoch time. Select CryptoCore for this SHA-256 example.
+PL/M supports bounded JSON/CryptoCore intrinsics plus shared integer, floating-point, boolean, string, and regex calls. Select the corresponding cores and ConsoleCore for this example.
 
 ```plm
-DECLARE digest(65) BYTE;
+DECLARE parsed INT64;
 DECLARE status INTEGER;
+DECLARE text(32) BYTE;
 DO;
-    status := CRYPTO_SHA256("hello", 5, digest, 65);
-    PRINT("SHA-256: ", digest);
+    status := PARSE_INT64("9223372036854775807", parsed);
+    status := STRING_COPY(text, 32, "Katje");
+    PRINT("length: ", STRING_LENGTH(text));
+    PRINT("contains: ", REGEX_SEARCH(text, "tje"));
 END;
 ```
 
 ## Modula-2 (`.mod`)
 
-Modula-2 maps MathLib0, bounded JSON and CryptoCore intrinsics, arguments, and current epoch time. Select CryptoCore for this hash example.
+Modula-2 maps MathLib0, bounded JSON/CryptoCore intrinsics, arguments, date/time, and shared integer, floating-point, boolean, string, and regex calls. Select the corresponding runtime cores and ConsoleCore for this example.
 
 ```modula2
 MODULE RuntimeExample;
 IMPORT InOut;
-TYPE DigestBuffer = ARRAY [0..64] OF CHAR;
-VAR Digest: DigestBuffer;
+TYPE TextBuffer = ARRAY [0..31] OF CHAR;
+VAR Parsed: INTEGER64;
     Status: INTEGER;
+    Text: TextBuffer;
 BEGIN
-  Status := CRYPTO_SHA256("hello", 5, Digest, 65);
-  InOut.WriteString("SHA-256: ");
-  InOut.WriteString(Digest);
+  Status := PARSE_INT64("9223372036854775807", Parsed);
+  Status := STRING_COPY(Text, 32, "Katje");
+  InOut.WriteInt(STRING_LENGTH(Text), 0);
+  InOut.WriteString(BOOLEAN_TEXT(REGEX_SEARCH(Text, "tje")));
   InOut.WriteLn;
 END RuntimeExample.
 ```
@@ -173,17 +178,17 @@ TO STDOUT FORMAT CSV HEADER;
 
 ## RATFOR (`.rat`, `.r`)
 
-RATFOR maps bounded JSON/date-time/crypto functions and argument access. Select CryptoCore for this SHA-256 example.
+RATFOR maps bounded JSON/date-time/crypto functions and argument access, and uses C-style calls for integer, floating-point, boolean, string, and regex helpers. Select the corresponding cores for this example.
 
 ```ratfor
-unsigned char input[] = "hello";
-char digest[65];
-int ok;
-ok = CRYPTO_SHA256(input, 5, digest, sizeof digest);
-if (ok) {
-    rb_console_write_text(digest);
-    rb_console_newline();
-}
+int64_t parsed;
+char text[32];
+int status;
+status = PARSE_INT64("9223372036854775807", &parsed);
+status = STRING_COPY(text, sizeof text, "Katje");
+rb_console_write_integer((int)STRING_LENGTH(text), 0);
+rb_console_write_integer(REGEX_SEARCH(text, "tje"), 0);
+rb_console_newline();
 ```
 
 ## Procedural JavaScript (`.js`, `.mjs`)
