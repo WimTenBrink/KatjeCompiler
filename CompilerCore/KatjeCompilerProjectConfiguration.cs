@@ -1,4 +1,4 @@
-namespace Browser;
+namespace KatjeCompiler;
 
 public sealed record KatjeCompilerProjectConfiguration(
     string TargetPlatform = "Windows",

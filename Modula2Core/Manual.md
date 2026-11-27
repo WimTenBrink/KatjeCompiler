@@ -24,4 +24,4 @@ For JSON/text pointers use string literals or `ARRAY OF CHAR` variables. Crypto 
 This is not a complete ISO Modula-2 implementation. Procedure parameters/results and local declarations, pointers, sets, variant records, dynamic arrays, open arrays, nested procedures, exception handling, arbitrary library modules, and advanced standard-library routines are not supported. CASE labels must be discrete constants; ranges and non-constant labels are rejected. Subrange limits are represented by C integer types and are not dynamically range-checked. Arrays must declare a zero lower bound; non-zero array bounds are diagnosed rather than silently miscompiled.
 Unsupported tokens and syntax produce `LanguageSyntaxException` with line/column information rather than silently dropping source constructs.
 
-Generated output is C11 and uses the selected shared runtime helpers. The `.mod` extension is registered in BasicStudio and `FacePage.slnx`.
+Generated output is C11 and uses the selected shared runtime helpers. The `.mod` extension is registered in KatjeCompiler and `FacePage.slnx`.

@@ -11,4 +11,7 @@
     <ProjectReference Include="..\SharedLibraries\Desktop.WinForms\Desktop.WinForms.csproj" />
     <Compile Include="..\SharedLibraries\Desktop.WinForms\globalusing.cs" Link="globalusing.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio" />
+  </ItemGroup>
 </Project>

@@ -10,4 +10,10 @@
     <ProjectReference Include="..\..\AiProviders\KatjeCompiler.AI.csproj" />
     <ProjectReference Include="..\Desktop.WinForms\Desktop.WinForms.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.Web.WebView2" />
+    <PackageReference Include="Serilog" />
+  </ItemGroup>
 </Project>

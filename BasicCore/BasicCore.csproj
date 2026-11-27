@@ -8,6 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="..\LanguageCore\LanguageCore.csproj" />
 
-    <EmbeddedResource Include="..\BasicStudio\BASIC_SPEC.md" LogicalName="KatjeCompiler.Core.BASIC_SPEC.md" />
+    <EmbeddedResource Include="..\KatjeCompiler\BASIC_SPEC.md" LogicalName="KatjeCompiler.Core.BASIC_SPEC.md" />
   </ItemGroup>
 </Project>

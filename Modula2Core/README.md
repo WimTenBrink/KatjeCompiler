@@ -17,6 +17,6 @@ cl /nologo /std:c11 /W4 /WX Modula2Core\Samples\Hello.c
 ```
 
 A host obtains C by constructing `Modula2LanguageCore` and calling `GenerateC(source)`. Argument/date-time intrinsics and the bounded JSON/Crypto operations described in `Manual.md` call the existing shared `rb_*` runtime APIs. `Samples\RuntimeIntrinsics.mod` with `Samples\sample.json` demonstrates the mapping. `Samples\RuntimeIntrinsics.c` compiles warning-clean as an object; link it with the shared runtime to execute it. Only used helper prototypes and headers are emitted.
-The `.mod` frontend is registered in BasicStudio and `FacePage.slnx`. `Samples\Hello.mod` reads from stdin and writes through the shared console runtime.
+The `.mod` frontend is registered in KatjeCompiler and `FacePage.slnx`. `Samples\Hello.mod` reads from stdin and writes through the shared console runtime.
 
 See `Manual.md` for the supported grammar and deliberate limits, including array and subrange bounds behavior.

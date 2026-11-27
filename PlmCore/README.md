@@ -16,6 +16,6 @@ cl /nologo /std:c11 /W4 /WX /Fe:PlmCore\Samples\sum.exe PlmCore\Samples\sum.gene
 ```
 
 A host obtains C by constructing `PlmLanguageCore` and calling `GenerateC(source)`. Argument/date-time mappings and the bounded JSON/Crypto intrinsic set described in `Manual.md` map directly to the shared `rb_*` runtime. `Samples\RuntimeIntrinsics.plm` plus `Samples\sample.json` demonstrate their source syntax. The generated `Samples\RuntimeIntrinsics.c` compiles warning-clean as an object; link it with the shared runtime to execute it. C declarations and standard headers are emitted only for used helpers.
-The language core is registered in BasicStudio and included in `FacePage.slnx`.
+The language core is registered in KatjeCompiler and included in `FacePage.slnx`.
 
 See `Manual.md` for grammar and limitations.

@@ -13,4 +13,4 @@
 - The IDE enables the shared arguments, JSON, date/time, and crypto runtime modules for translated projects; unused helpers and headers are removed from generated C.
 - Parse and lexical errors are converted to `LanguageSyntaxException` with a diagnostic line and column.
 
-The supported BASIC syntax and statements are documented in the [KatjeCompiler language reference](../BasicStudio/BASIC_SPEC.md), which is the manual returned by this language core.
+The supported BASIC syntax and statements are documented in the [KatjeCompiler language reference](../KatjeCompiler/BASIC_SPEC.md), which is the manual returned by this language core.

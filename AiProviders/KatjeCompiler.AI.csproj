@@ -10,4 +10,12 @@
   <ItemGroup>
     <ProjectReference Include="..\SharedLibraries\Desktop.Logging\Desktop.Logging.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.GenAI" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="OpenAI" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+  </ItemGroup>
 </Project>

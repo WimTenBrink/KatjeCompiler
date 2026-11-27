@@ -10,7 +10,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$projectPath = Join-Path $PSScriptRoot 'BasicStudio\BasicStudio.csproj'
+$projectPath = Join-Path $PSScriptRoot 'KatjeCompiler\KatjeCompiler.csproj'
 if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf)) { throw "KatjeCompiler project was not found at '$projectPath'." }
 $InstallPath = [System.IO.Path]::GetFullPath($InstallPath)
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()

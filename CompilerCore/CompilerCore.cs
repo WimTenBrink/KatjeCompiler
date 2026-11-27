@@ -1,4 +1,4 @@
-namespace Browser;
+namespace KatjeCompiler;
 
 public static class CompilerCore
 {

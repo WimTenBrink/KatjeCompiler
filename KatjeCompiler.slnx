@@ -1,16 +1,17 @@
 ﻿<Solution>
   <Folder Name="/Solution Items/">
     <File Path="README.md" />
+    <File Path="Directory.Packages.props" />
     <File Path="LICENSE" />
     <File Path="github_copilot.md" />
     <File Path=".github/instructions/applications.instructions.md" />
     <File Path="Publish-KatjeCompiler.ps1" />
-    <File Path="BasicStudio/README.md" />
+    <File Path="KatjeCompiler/README.md" />
     <File Path="AiProviders/README.md" />
     <File Path="Documents/README.md" />
-    <File Path="BasicStudio/Manual.md" />
-    <File Path="BasicStudio/BASIC_SPEC.md" />
-    <File Path="BasicStudio/KatjeCompiler.md" />
+    <File Path="KatjeCompiler/Manual.md" />
+    <File Path="KatjeCompiler/BASIC_SPEC.md" />
+    <File Path="KatjeCompiler/KatjeCompiler.md" />
     <File Path="CompilerCore/README.md" />
     <File Path="LanguageCore/README.md" />
     <File Path="Core/README.md" />
@@ -18,7 +19,7 @@
     <File Path="Core/LanguageCoreIdeas.md" />
   </Folder>
   <Folder Name="/Application/">
-    <Project Path="BasicStudio/BasicStudio.csproj" />
+    <Project Path="KatjeCompiler/KatjeCompiler.csproj" />
     <Project Path="AiProviders/KatjeCompiler.AI.csproj" />
     <Project Path="Documents/KatjeCompiler.Documents.csproj" />
   </Folder>
@@ -70,6 +71,6 @@
     <Project Path="SharedLibraries/Desktop.Browser/Desktop.Browser.csproj" />
     <Project Path="SharedLibraries/Desktop.Logging/Desktop.Logging.csproj" />
     <Project Path="SharedLibraries/Desktop.WinForms/Desktop.WinForms.csproj" />
-    <Project Path="SharedLibraries/Katje.Dependencies/Katje.Dependencies.csproj" />
+
   </Folder>
 </Solution>

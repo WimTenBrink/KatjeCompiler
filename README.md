@@ -1,12 +1,12 @@
 # KatjeCompiler
 
-KatjeCompiler contains BasicStudio, CompilerCore, and the language and runtime core implementations. Its standalone solution is `KatjeCompiler.slnx`.
+KatjeCompiler is a Windows MDI IDE with compiler, language, and runtime core libraries. Its standalone solution is `KatjeCompiler.slnx`.
 
-BasicStudio is a Windows MDI IDE for BASIC, C, Pascal, Fortran 77, ALGOL 60, Forth, B, BCPL, AWK, Lisp, COBOL, SQL, PL/M, Modula-2, RATFOR, JavaScript, Lua, Rexx, and Tcl. The compiler provides separate language and runtime core assemblies, per-project runtime selection, and selective C generation. See [BasicStudio documentation](BasicStudio/README.md), the [user manual](BasicStudio/Manual.md), and the [runtime API matrix](Core/RuntimeCore/README.md).
+The IDE supports BASIC, C, Pascal, Fortran 77, ALGOL 60, Forth, B, BCPL, AWK, Lisp, COBOL, SQL, PL/M, Modula-2, RATFOR, JavaScript, Lua, Rexx, and Tcl. The compiler provides separate language and runtime core assemblies, per-project runtime selection, and selective C generation. See [KatjeCompiler documentation](KatjeCompiler/README.md), the [user manual](KatjeCompiler/Manual.md), and the [runtime API matrix](Core/RuntimeCore/README.md).
 
 ## Repository layout
 
-This solution is self-contained with respect to the KatjeShared solution. The support projects used by KatjeCompiler live under `SharedLibraries/` and are built from this repository; no sibling KatjeShared checkout is required. NuGet package restore is still required.
+This solution is self-contained with respect to the KatjeShared solution. The support projects used by KatjeCompiler live under `SharedLibraries/` and are built from this repository; no sibling KatjeShared checkout is required. Projects declare their directly used NuGet packages, with versions centralized in `Directory.Packages.props`; NuGet package restore is still required.
 
 Build from this checkout with:
 
