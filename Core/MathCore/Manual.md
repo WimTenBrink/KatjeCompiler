@@ -1,6 +1,6 @@
 # MathCore Manual
 
-MathCore emits static C11 wrappers for common mathematical operations. Select **Math** on a project's Setup page to include these functions. BASIC and classic Pascal language translators currently use the corresponding `rb_math_*` functions for their math expressions. Modula-2 also maps its `MathLib0` subset to MathCore. Direct C projects may call them when the Math core is selected. See [native-language examples](../RuntimeCore/LanguageExamples.md#mathcore) for syntax in these frontends.
+MathCore emits static C11 wrappers for common mathematical operations. Its functions are available automatically to languages with a MathCore binding and are emitted when referenced. BASIC and classic Pascal language translators currently use the corresponding `rb_math_*` functions for their math expressions. Modula-2 also maps its `MathLib0` subset to MathCore. Direct C projects may call them when the Math core is selected. See [native-language examples](../RuntimeCore/LanguageExamples.md#mathcore) for syntax in these frontends.
 
 ## Available functions
 

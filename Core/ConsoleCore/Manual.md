@@ -1,6 +1,6 @@
 # ConsoleCore Manual
 
-ConsoleCore adds portable C standard-input/output helpers to generated programs. Select **Console** on the project Setup page. SQLite also depends on ConsoleCore for tab-separated query output. See [native-language examples](../RuntimeCore/LanguageExamples.md#consolecore) for the frontends currently mapped to these helpers and their native output syntax.
+ConsoleCore adds portable C standard-input/output helpers to generated programs whenever a language binding is available and the program references them. SQLite also depends on ConsoleCore for tab-separated query output. See [native-language examples](../RuntimeCore/LanguageExamples.md#consolecore) for the frontends currently mapped to these helpers and their native output syntax.
 
 ## API
 

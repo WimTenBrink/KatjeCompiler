@@ -1,6 +1,6 @@
 # RuntimeCore native-language examples
 
-This guide shows the native syntax currently mapped by each language frontend to shared runtime APIs. Select the corresponding runtime core in project Setup. The snippets are source fragments and belong in the indicated language's program body unless a complete program is shown. C source can call the documented C APIs directly. An API not listed for a language has no native binding in that frontend yet; do not infer support from a runtime core being selected. For runnable examples organized by every supported language, see [ExamplesByLanguage.md](ExamplesByLanguage.md).
+This guide shows the native syntax currently mapped by each language frontend to shared runtime APIs. Runtime functions are available automatically when a binding exists for the active language, and generated C includes only referenced helpers. The snippets are source fragments and belong in the indicated language's program body unless a complete program is shown. C source can call the documented C APIs directly. An API not listed for a language has no native binding in that frontend yet. For runnable examples organized by every supported language, see [ExamplesByLanguage.md](ExamplesByLanguage.md).
 
 ## Current native bindings
 
@@ -10,7 +10,7 @@ This guide shows the native syntax currently mapped by each language frontend to
 | ConsoleCore | C, Pascal, Fortran 77, ALGOL 60, Forth, B, BCPL, COBOL, PL/M, Modula-2, SQL, RATFOR, JavaScript, Tcl |
 | CryptoCore | BASIC, C, Pascal, PL/M, Modula-2, RATFOR |
 | CsvCore | C API; SQL's STREAM/query syntax is a separate SQL pipeline implementation |
-| DateTimeCore | BASIC, C, Pascal, PL/M (current-time only), Modula-2 (current-time only), RATFOR |
+| DateTimeCore | BASIC, C, Pascal, PL/M (current-time only), Modula-2, RATFOR |
 | FileCore | C API; SQL STREAM may read a named input file |
 | GraphicsCore | C API only; BASIC's graphics commands use its compatibility runtime |
 | JsonCore | BASIC, C, Pascal, PL/M, Modula-2, RATFOR |
@@ -25,11 +25,11 @@ This guide shows the native syntax currently mapped by each language frontend to
 | Lua procedural subset | C standard library output; no shared runtime bindings |
 | Rexx procedural subset | C standard library output; no shared runtime bindings |
 
-Lua and Rexx currently generate standard-library C output and have no native shared runtime-core bindings. AWK and Lisp output, Forth output, and BASIC console/file/graphics behavior use language-specific generated code rather than the shared ConsoleCore/FileCore/GraphicsCore APIs. This distinction matters when selecting runtime cores. The Setup page disables cores that have no native binding for the selected source language.
+Lua and Rexx currently generate standard-library C output and have no native shared runtime-core bindings. AWK and Lisp output, Forth output, and BASIC console/file/graphics behavior use language-specific generated code rather than the shared ConsoleCore/FileCore/GraphicsCore APIs. Runtime manuals are offered only for cores that provide a binding for the selected source language.
 
 ## Integer, floating-point, boolean, string, and regex cores
 
-C source uses the documented helper APIs directly. PL/M, Modula-2, and RATFOR expose the native names below for the same selected runtime helpers:
+C source uses the documented helper APIs directly. PL/M, Modula-2, and RATFOR expose the native names below for the same runtime helpers:
 
 | Runtime core | Native calls in PL/M, Modula-2, and RATFOR | C API | Contract |
 |---|---|---|---|
@@ -195,7 +195,7 @@ SELECT name, age FROM people TO STDOUT FORMAT CSV HEADER;
 
 ## DateTimeCore
 
-Epoch values are seconds since 1970-01-01 UTC. BASIC and Pascal provide formatting conveniences; the PL/M and Modula-2 intrinsic currently exposes the current epoch only.
+Epoch values are seconds since 1970-01-01 UTC. BASIC and Pascal provide formatting conveniences; Modula-2 can format an epoch directly with `DATETIME_FORMAT_VALUE(epoch, format, utc)` using the C `strftime` format syntax (`utc` is 1 for UTC and 0 for local time). PL/M currently exposes the current epoch only.
 
 ```basic
 PRINT DATEFORMAT$(DATETIME(), "%Y-%m-%d", 1)
@@ -215,11 +215,11 @@ END;
 
 ```modula2
 MODULE RuntimeExample;
-IMPORT InOut, RealInOut;
+IMPORT InOut;
 VAR Now: REAL;
 BEGIN
   Now := DATETIME_NOW();
-  RealInOut.WriteReal(Now);
+  InOut.WriteString(DATETIME_FORMAT_VALUE(Now, "%Y-%m-%d %H:%M:%S", 0));
   InOut.WriteLn;
 END RuntimeExample.
 ```
@@ -243,11 +243,11 @@ if (rb_datetime_format(now, "%Y-%m-%d", stamp, sizeof stamp, 1)) {
 }
 ```
 
-This C fragment also uses ConsoleCore; select both cores. C can also call `rb_datetime_parse_iso8601(text, &epoch)`, `rb_time_sleep_ms(milliseconds)`, and `rb_time_elapsed_ms()`; these lower-level APIs do not have native bindings in the other listed frontends.
+This C fragment also uses ConsoleCore; both cores are included automatically when their APIs are used. C can also call `rb_datetime_parse_iso8601(text, &epoch)`, `rb_time_sleep_ms(milliseconds)`, and `rb_time_elapsed_ms()`; these lower-level APIs do not have native bindings in the other listed frontends.
 
 ## FileCore
 
-FileCore's channel API is currently available to direct C source. The SQL pipeline can read a named file using its legacy `STREAM` form; the stdin form does not close or consume ownership of stdin. The C example also uses ConsoleCore, so select both cores.
+FileCore's channel API is currently available to direct C source. The SQL pipeline can read a named file using its legacy `STREAM` form; the stdin form does not close or consume ownership of stdin. The C example also uses ConsoleCore, which is included automatically when its APIs are used.
 
 ```c
 char line[256];
@@ -339,7 +339,7 @@ if (rb_json_read_file("settings.json", document, sizeof document) &&
 }
 ```
 
-This C fragment also uses ConsoleCore; select both cores. `JSON_WRITE_FILE`/`JSON_WRITE_STRING_FILE` write files; BASIC's `JSONWRITE(path,json)` and Pascal's `JsonWrite(path,json)` provide the string convenience form.
+This C fragment also uses ConsoleCore, which is included automatically when its APIs are used. `JSON_WRITE_FILE`/`JSON_WRITE_STRING_FILE` write files; BASIC's `JSONWRITE(path,json)` and Pascal's `JsonWrite(path,json)` provide the string convenience form.
 
 ## MathCore
 

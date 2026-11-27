@@ -46,7 +46,7 @@ public sealed class BasicProjectWorkspaceService
         _ = CompilerCore.CreateRuntimeBuildPlan(configuration);
         string path = GetConfigurationPath(settings, projectName);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string json = JsonSerializer.Serialize(configuration with { EnabledRuntimeCores = configuration.RuntimeCoreIds }, new JsonSerializerOptions { WriteIndented = true });
+        string json = JsonSerializer.Serialize(configuration, new JsonSerializerOptions { WriteIndented = true });
         await File.WriteAllTextAsync(path, json, cancellationToken).ConfigureAwait(false);
     }
 

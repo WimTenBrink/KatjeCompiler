@@ -121,6 +121,8 @@ public interface IRuntimeCore
 {
     RuntimeCoreDefinition Definition { get; }
     IReadOnlyDictionary<string, Func<RuntimeLanguageBinding>> LanguageBindings { get; }
+    string GetManual(string language) => RuntimeCoreManualBuilder.GetManual(this, language);
+    string GetExample(string language) => RuntimeCoreManualBuilder.GetExample(this, language);
     string GetSourceTemplate(RuntimeCoreContext context) => string.Empty;
     IReadOnlyDictionary<string, RuntimeCFeatureDefinition>? GetCFeatureDefinitions(RuntimeCoreContext context) => null;
 
@@ -392,9 +394,6 @@ public sealed class RuntimeCoreComposer
         var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var included = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string id in selectedCoreIds) Add(id);
-        if (ordered.Any(core => core.Definition.RequiresSqliteAmalgamation) && string.IsNullOrWhiteSpace(context.SqliteAmalgamationPath))
-            throw new InvalidOperationException("The SQLite runtime requires a local sqlite3.c amalgamation file. Set its path on the project's Setup page.");
-
         return new RuntimeCoreBuildPlan(ordered.Any(core => core.Definition.RequiresGraphics), ordered.Select(core => core.Definition.Id).ToArray(), context.LanguageId ?? "c");
 
         void Add(string id)

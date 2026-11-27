@@ -1,12 +1,12 @@
 # GraphicsCore Manual
 
-GraphicsCore emits a C runtime backed by SDL2. Select **Graphics** in project Setup to include it. Install SDL2 development headers and libraries for the build target and configure the SDL2 include/library directories in **Compiler & Language Settings**. Linux/WSL targets need SDL2 development packages inside the selected WSL distribution. Graphics builds require Clang; the Visual Studio C compiler fallback does not support this runtime. A display server must be available when running the executable. See [native-language examples](../RuntimeCore/LanguageExamples.md#graphicscore); the current GraphicsCore binding is C-only.
+GraphicsCore emits a C runtime backed by SDL2 when a supported language's program references its graphics functions. Install SDL2 development headers and libraries for the build target and configure the SDL2 include/library directories in **Compiler & Language Settings**. Linux/WSL targets need SDL2 development packages inside the selected WSL distribution. Graphics builds require Clang; the Visual Studio C compiler fallback does not support this runtime. A display server must be available when running the executable. See [native-language examples](../RuntimeCore/LanguageExamples.md#graphicscore); the current GraphicsCore binding is C-only.
 
 ## API
 
 | C API | Behavior |
 |---|---|
-| `rb_graphics_init(void)` | Opens the initial screen dimensions set in project Setup; returns nonzero on success. |
+| `rb_graphics_init(void)` | Opens the initial screen dimensions set in project Build Options; returns nonzero on success. |
 | `rb_graphics_mode(int width, int height)` | Creates/resets the screen at the requested dimensions (1..8192 each); returns nonzero on success. Existing graphics resources are replaced. |
 | `rb_graphics_clear(uint32_t colorIndex)` | Fills the pixel surface with one 8-bit palette index (0..255). |
 | `rb_graphics_set_palette(int index, uint8_t red, uint8_t green, uint8_t blue)` | Sets one of the 256 palette entries. |

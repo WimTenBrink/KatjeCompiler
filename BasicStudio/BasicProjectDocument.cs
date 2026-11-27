@@ -44,7 +44,6 @@ public sealed class BasicProjectDocument : Form
         _language.SelectedIndex = Array.FindIndex(languageChoices, choice => choice.Core.Id == "basic");
         _examplesLanguage.Items.AddRange(languageChoices);
         _examplesLanguage.SelectedIndex = _language.SelectedIndex;
-        if (_language.SelectedItem is LanguageChoice initialLanguage) _setupPage.SetLanguage(initialLanguage.Core.SourceExtensions.First());
         _language.SelectedIndexChanged += (_, _) => SynchronizeExampleLanguage(fromExamplesPage: false);
         _examplesLanguage.SelectedIndexChanged += (_, _) => SynchronizeExampleLanguage(fromExamplesPage: true);
         _exampleList.SelectedIndexChanged += (_, _) => SelectExample();
@@ -88,9 +87,14 @@ public sealed class BasicProjectDocument : Form
         exampleDetails.Controls.Add(new Label { Text = "Description", AutoSize = true }, 0, 0);
         exampleDetails.Controls.Add(_exampleDescription, 0, 1);
         exampleDetails.Controls.Add(_exampleSource, 0, 2);
-        var useExample = new Button { Text = "Use selected example on Project page", AutoSize = true, Anchor = AnchorStyles.Right };
+        var exampleActions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
+        var useExample = new Button { Text = "Use selected example on Project page", AutoSize = true };
         useExample.Click += (_, _) => pages.SelectedTab = projectPage;
-        exampleDetails.Controls.Add(useExample, 0, 3);
+        var openRuntimeExample = new Button { Text = "Open example project", AutoSize = true, Enabled = false };
+        openRuntimeExample.Click += async (_, _) => await CreateProjectAsync(openRuntimeExample: true);
+        _exampleList.SelectedIndexChanged += (_, _) => openRuntimeExample.Enabled = _selectedExample?.RuntimeCoreId is not null;
+        exampleActions.Controls.AddRange([useExample, openRuntimeExample]);
+        exampleDetails.Controls.Add(exampleActions, 0, 3);
         examplesLayout.Controls.Add(exampleDetails, 1, 1);
         examplesPage.Controls.Add(examplesLayout);
         var existingPage = new TabPage("Open Existing Project");
@@ -219,10 +223,7 @@ public sealed class BasicProjectDocument : Form
             ComboBox source = fromExamplesPage ? _examplesLanguage : _language;
             ComboBox destination = fromExamplesPage ? _language : _examplesLanguage;
             if (source.SelectedItem is LanguageChoice choice)
-            {
                 destination.SelectedIndex = Array.FindIndex(destination.Items.Cast<LanguageChoice>().ToArray(), item => item.Core.Id == choice.Core.Id);
-                _setupPage.SetLanguage(choice.Core.SourceExtensions.First());
-            }
             if (_selectedExample is not null &&
                 !string.Equals(_selectedExample.LanguageId, (source.SelectedItem as LanguageChoice)?.Core.Id, StringComparison.OrdinalIgnoreCase))
             {
@@ -272,6 +273,8 @@ public sealed class BasicProjectDocument : Form
         _selectedExample = example;
         _exampleDescription.Text = example.Description;
         _exampleSource.Text = example.Source;
+        if (example.RuntimeCoreId is not null)
+            _name.Text = RuntimeExampleProjectName(example.LanguageId, example.RuntimeCoreId);
         if (_language.SelectedItem is LanguageChoice current &&
             !string.Equals(current.Core.Id, example.LanguageId, StringComparison.OrdinalIgnoreCase))
         {
@@ -281,35 +284,34 @@ public sealed class BasicProjectDocument : Form
             {
                 _syncingExampleLanguage = true;
                 _language.SelectedItem = matching;
-                _setupPage.SetLanguage(matching.Core.SourceExtensions.First());
                 _syncingExampleLanguage = false;
             }
         }
-        KatjeCompilerProjectConfiguration configuration = _setupPage.CreateConfiguration(_target.SelectedItem as string ?? "Windows");
-        _setupPage.Apply(configuration with
-        {
-            EnabledRuntimeCores = configuration.RuntimeCoreIds.Concat(example.RuntimeCoreIds)
-                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray()
-        });
     }
 
-    private async Task CreateProjectAsync()
+    private static string RuntimeExampleProjectName(string languageId, string runtimeCoreId) =>
+        $"Example-{languageId}-{runtimeCoreId}";
+
+    private async Task CreateProjectAsync(bool openRuntimeExample = false)
     {
+        LanguageCodeExample? selectedExample = _selectedExample;
+        if (openRuntimeExample && selectedExample?.RuntimeCoreId is null)
+        {
+            _status.Text = "Select a runtime example first.";
+            return;
+        }
+        string requestedName = openRuntimeExample && selectedExample is not null
+            ? RuntimeExampleProjectName(selectedExample.LanguageId, selectedExample.RuntimeCoreId!)
+            : _name.Text;
         string name;
-        try { name = BasicProjectWorkspaceService.ValidateProjectName(_name.Text); }
+        try { name = BasicProjectWorkspaceService.ValidateProjectName(requestedName); }
         catch (ArgumentException exception) { _status.Text = exception.Message; return; }
         if (_language.SelectedItem is not LanguageChoice choice) { _status.Text = "Select a supported source language."; return; }
         string extension = choice.Core.SourceExtensions.First();
         string targetPlatform = _target.SelectedItem as string ?? "Windows";
         KatjeCompilerProjectConfiguration configuration = _setupPage.CreateConfiguration(targetPlatform);
-        LanguageCodeExample? selectedExample = _selectedExample is { } example &&
+        selectedExample = selectedExample is { } example &&
             string.Equals(example.LanguageId, choice.Core.Id, StringComparison.OrdinalIgnoreCase) ? example : null;
-        if (selectedExample is not null)
-        {
-            string[] runtimeCoreIds = configuration.RuntimeCoreIds.Concat(selectedExample.RuntimeCoreIds)
-                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
-            configuration = configuration with { EnabledRuntimeCores = runtimeCoreIds };
-        }
         try
         {
             _status.Text = "Creating project workspace...";

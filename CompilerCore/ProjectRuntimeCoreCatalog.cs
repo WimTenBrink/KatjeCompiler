@@ -13,28 +13,15 @@ public static class ProjectRuntimeCoreCatalog
 
     public static RuntimeCoreComposer CreateComposer() => new(CreateCores());
 
-    public static IReadOnlyList<string> DefaultCoreIds => ["math", "console", "file", "arguments", "csv", "json", "datetime", "crypto"];
-
     public static RuntimeCoreBuildPlan CreateBuildPlan(KatjeCompilerProjectConfiguration configuration, string? sourceExtension = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        RuntimeCoreComposer composer = CreateComposer();
-        if (sourceExtension is not null)
-        {
-            ILanguageCore language = CompilerCore.GetLanguage(sourceExtension);
-            HashSet<string> supportedCoreIds = language.SupportedRuntimeCoreIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            HashSet<string> boundCoreIds = CreateCores()
-                .Where(core => core.LanguageBindings.ContainsKey(language.Id))
-                .Select(core => core.Definition.Id)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            string[] unsupportedCoreNames = composer.Definitions
-                .Where(core => configuration.RuntimeCoreIds.Contains(core.Id, StringComparer.OrdinalIgnoreCase)
-                    && (!supportedCoreIds.Contains(core.Id) || !boundCoreIds.Contains(core.Id)))
-                .Select(core => core.Name).Order(StringComparer.OrdinalIgnoreCase).ToArray();
-            if (unsupportedCoreNames.Length > 0)
-                throw new InvalidOperationException($"The project setup includes runtime libraries not supported by {language.Name}: {string.Join(", ", unsupportedCoreNames)}. Disable them on the Setup page and save the project configuration.");
-        }
-        return composer.CreateBuildPlan(configuration.RuntimeCoreIds, CreateContext(configuration) with { LanguageId = sourceExtension is null ? "c" : CompilerCore.GetLanguage(sourceExtension).Id });
+        string languageId = sourceExtension is null ? "c" : CompilerCore.GetLanguage(sourceExtension).Id;
+        IRuntimeCore[] cores = CreateCores().Where(core => core.LanguageBindings.ContainsKey(languageId)).ToArray();
+        string[] availableCoreIds = cores.Select(core => core.Definition.Id).ToArray();
+        bool graphicsAvailable = availableCoreIds.Contains("graphics", StringComparer.OrdinalIgnoreCase);
+        return CreateComposer().CreateBuildPlan(availableCoreIds,
+            CreateContext(configuration, graphicsAvailable) with { LanguageId = languageId });
     }
 
     public static string ComposeSource(string languageGeneratedC, RuntimeCoreBuildPlan plan, KatjeCompilerProjectConfiguration configuration, bool optimizeGeneratedC = true)
@@ -46,7 +33,7 @@ public static class ProjectRuntimeCoreCatalog
             && Regex.IsMatch(languageGeneratedC, @"\b(?:rb_args_(?:count|get|has_flag|option|init)|rb_env_get)\s*\(", RegexOptions.CultureInvariant)
                 ? InitializeArguments(languageGeneratedC)
                 : languageGeneratedC;
-        RuntimeCoreContext context = CreateContext(configuration) with { LanguageId = plan.LanguageId };
+        RuntimeCoreContext context = CreateContext(configuration, plan.UsesGraphics) with { LanguageId = plan.LanguageId };
         IReadOnlyList<IRuntimeCore> cores = CreateCores();
         var included = plan.IncludedCoreIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
         string languageId = plan.LanguageId;
@@ -105,7 +92,7 @@ public static class ProjectRuntimeCoreCatalog
                 && !IsFunctionDefined(combinedReferences, function)))
             .Select(core => core.Definition.Name).ToArray();
         if (missing.Length > 0)
-            throw new InvalidOperationException($"Generated C requires runtime library {string.Join(", ", missing)}. Enable the required library on the project's Setup page and try again.");
+            throw new InvalidOperationException($"Generated C requires runtime library {string.Join(", ", missing)}, but no binding is available for language '{languageId}'.");
 
         string runtimeSource = string.Join(Environment.NewLine, runtimeSources.Values);
         string prunedRuntime = CSourceOptimizer.GroupRuntimeSections(
@@ -131,11 +118,11 @@ public static class ProjectRuntimeCoreCatalog
         return source[..main.Index] + initializedHeader + Environment.NewLine + "    rb_args_init(argc, argv);" + source[(main.Index + main.Length)..];
     }
 
-    private static RuntimeCoreContext CreateContext(KatjeCompilerProjectConfiguration configuration) => new(
+    private static RuntimeCoreContext CreateContext(KatjeCompilerProjectConfiguration configuration, bool graphicsEnabled) => new(
         configuration.TargetPlatform,
         configuration.ScreenWidth,
         configuration.ScreenHeight,
-        configuration.RuntimeCoreIds.Contains("graphics", StringComparer.OrdinalIgnoreCase),
+        graphicsEnabled,
         configuration.SqliteAmalgamationPath);
 
     private static bool IsFunctionDefined(string source, string functionName) =>
@@ -171,7 +158,6 @@ public static class ProjectRuntimeCoreCatalog
 
     public static async Task PrepareDependenciesAsync(KatjeCompilerProjectConfiguration configuration, string sourceDirectory, CancellationToken cancellationToken)
     {
-        if (!configuration.RuntimeCoreIds.Contains("sqlite", StringComparer.OrdinalIgnoreCase)) return;
         string sqliteSource = Path.GetFullPath(configuration.SqliteAmalgamationPath
             ?? throw new InvalidOperationException("The SQLite runtime requires a configured sqlite3.c amalgamation file."));
         if (!File.Exists(sqliteSource)) throw new FileNotFoundException("The configured SQLite amalgamation was not found.", sqliteSource);

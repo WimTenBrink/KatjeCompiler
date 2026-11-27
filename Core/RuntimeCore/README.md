@@ -1,8 +1,8 @@
 # RuntimeCore
 
-`RuntimeCore` contains the platform-neutral `IRuntimeCore` contract, runtime definitions/context, build-plan types, and dependency-aware composer. Individual runtime implementations remain in separate assemblies under `Core/Runtime/`. `RuntimeCore` must not depend on implementation projects. `CompilerCore` references the implementations and composes the selected modules; it must not discover support only by a runtime Core's inverse language list.
+`RuntimeCore` contains the platform-neutral `IRuntimeCore` contract, runtime definitions/context, build-plan types, language-specific Markdown manual generation, and dependency-aware composer. Individual runtime implementations remain in separate assemblies under `Core/Runtime/`. `RuntimeCore` must not depend on implementation projects. `CompilerCore` references the implementations and makes every runtime binding available to its supported languages; generated C includes only referenced helpers.
 
-Each `IRuntimeCore` implementation is hosted in its own assembly, including Integer, Floating-Point, Boolean, String, and Regular Expression implementations under `Core/Runtime/`. Each language Core exposes `SupportedRuntimeCoreIds`, and Project Setup filters the visible runtime grid from that allowlist. `RuntimeCore.Abstractions` and `LanguageCore.Abstractions` must not exist as separate projects.
+Each `IRuntimeCore` implementation is hosted in its own assembly, including Integer, Floating-Point, Boolean, String, and Regular Expression implementations under `Core/Runtime/`. The runtime core's `LanguageBindings` dictionary is the source of truth for language support. Project options do not contain runtime enable/disable checkboxes. Every runtime assembly embeds a Markdown manual and language-keyed example collection. `IRuntimeCore.GetManual(language)` combines the core guide with that language's native signatures and types; `GetExample(language)` returns its complete source example. Runtime examples are translated and composed before being offered in New Project.
 
 ## Language/runtime compatibility matrix
 

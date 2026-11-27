@@ -12,6 +12,6 @@ This library defines the contract for generated-C runtime modules. It contains n
 
 ## Adding a runtime module
 
-Implement `IRuntimeCore` in a standalone library referencing this project. Give the module a unique, stable ID, accurately list its C API functions and dependencies, and make `GenerateC` return complete C declarations/definitions with appropriate includes. Keep external requirements explicit in `RuntimeCoreDefinition` or its generation-time validation. Add the module to the owning application's catalog and project Setup UI, then test the generated C with the target compiler.
+Implement `IRuntimeCore` in a standalone library referencing this project. Give the module a unique, stable ID, accurately list its C API functions and dependencies, and make `GenerateC` return complete C declarations/definitions with appropriate includes. Keep external requirements explicit in `RuntimeCoreDefinition` or its generation-time validation. Add the module to the owning application's catalog and give it language bindings for each supported language; supported APIs are made available automatically. Test the generated C with the target compiler.
 
 Runtime modules currently return function definitions as C source text; this contract does not load .NET assemblies into generated executables and does not provide a binary plugin ABI.

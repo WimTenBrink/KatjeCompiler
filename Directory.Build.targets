@@ -1,4 +1,8 @@
 <Project>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ArgumentsCore' Or '$(MSBuildProjectName)' == 'ConsoleCore' Or '$(MSBuildProjectName)' == 'CryptoCore' Or '$(MSBuildProjectName)' == 'CsvCore' Or '$(MSBuildProjectName)' == 'DateTimeCore' Or '$(MSBuildProjectName)' == 'FileCore' Or '$(MSBuildProjectName)' == 'GraphicsCore' Or '$(MSBuildProjectName)' == 'JsonCore' Or '$(MSBuildProjectName)' == 'MathCore' Or '$(MSBuildProjectName)' == 'SQLiteCore' Or '$(MSBuildProjectName)' == 'BooleansCore' Or '$(MSBuildProjectName)' == 'FloatingPointCore' Or '$(MSBuildProjectName)' == 'IntegersCore' Or '$(MSBuildProjectName)' == 'RandomCore' Or '$(MSBuildProjectName)' == 'RegexCore' Or '$(MSBuildProjectName)' == 'StringsCore'">
+    <EmbeddedResource Include="Manual.md" Condition="Exists('Manual.md')" />
+    <EmbeddedResource Include="Examples.md" Condition="Exists('Examples.md')" />
+  </ItemGroup>
   <Target Name="RemoveUnusedWebView2WpfReferenceFromDependencyGraph" BeforeTargets="ResolveAssemblyReferences">
     <ItemGroup>
       <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf'" />

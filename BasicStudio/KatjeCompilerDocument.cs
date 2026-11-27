@@ -8,6 +8,7 @@ public sealed class KatjeCompilerDocument : Form
     private readonly ILanguageCore _languageCore = CompilerCore.GetLanguage(".bas");
     private readonly ToolStripComboBox _projectTarget = new() { DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 100 };
     private readonly ProjectSetupPage _setupPage = new();
+    private readonly ProjectHelpPage _helpPage;
     private readonly ProjectFilesPage _projectFiles;
     private TabControl? _workspaceTabs;
     private readonly System.Windows.Forms.Timer _backupTimer = new() { Interval = 300_000 };
@@ -51,6 +52,8 @@ public sealed class KatjeCompilerDocument : Form
         _setMainStatus = setMainStatus;
         _tasks = tasks;
         _compilerSettings = compilerSettings;
+        _documentLifetime = new CancellationTokenSource();
+        _helpPage = new ProjectHelpPage(_languageCore, _tasks, _documentLifetime.Token);
         _projectFiles = new ProjectFilesPage(_tasks, ResolveProjectDirectoryAsync, OpenProjectFile, _report);
         _projectTarget.Items.AddRange(["Windows", "Linux"]);
         _projectTarget.SelectedItem = "Windows";
@@ -60,7 +63,6 @@ public sealed class KatjeCompilerDocument : Form
         Width = 1200;
         Height = 820;
         MinimumSize = new Size(800, 600);
-        _documentLifetime = new CancellationTokenSource();
         ConfigureEditor(_editor, readOnly: false);
         ConfigureEditor(_generated, readOnly: true);
         _completion = new AutocompleteMenu(_editor) { MinFragmentLength = 1, SearchPattern = @"[\w$]+" };
@@ -128,7 +130,7 @@ public sealed class KatjeCompilerDocument : Form
             SetStatus("Queued BASIC-to-C transpilation...");
             (string CSource, string CPath) result = await _tasks.Enqueue("Transpile KatjeCompiler BASIC to C", async context =>
             {
-                context.AddMessage("System", "Parsing BASIC, resolving selected runtime cores, and emitting standalone C11; native compilation is skipped.");
+                context.AddMessage("System", "Parsing BASIC, resolving available runtime bindings, and emitting standalone C11; native compilation is skipped.");
                 BasicCompilerSettings settings = await _compilerSettings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
                 string projectName = _workspace.GetProjectName(sourcePath);
                 KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, projectName, context.CancellationToken).ConfigureAwait(false);
@@ -211,7 +213,9 @@ public sealed class KatjeCompilerDocument : Form
                 Directory.CreateDirectory(objectDirectory);
                 BasicProjectWorkspaceService.EnsurePlatformBinaryDirectories(projectDirectory);
                 Directory.CreateDirectory(binaryDirectory);
-                await CompilerCore.PrepareRuntimeDependenciesAsync(project, sourceDirectory, context.CancellationToken).ConfigureAwait(false);
+                bool usesSqlite = cSource.Contains("#include \"sqlite3.h\"", StringComparison.Ordinal);
+                if (usesSqlite)
+                    await CompilerCore.PrepareRuntimeDependenciesAsync(project, sourceDirectory, context.CancellationToken).ConfigureAwait(false);
                 string cPath = Path.Combine(sourceDirectory, projectName + ".c");
                 string executablePath = Path.Combine(binaryDirectory, projectName + compiler.ExecutableExtension);
                 string objectPath = Path.Combine(objectDirectory, projectName + (compiler.UsesWsl ? ".o" : ".obj"));
@@ -229,7 +233,6 @@ public sealed class KatjeCompilerDocument : Form
                 context.AddMessage("System", $"Generated C source: {cPath}");
                 UpdateGeneratedC(cSource, cPath);
                 context.AddMessage("System", $"Compiler: {compiler.Executable}; target: {(compiler.UsesWsl ? $"WSL {settings.WslDistribution}" : string.IsNullOrWhiteSpace(settings.TargetTriple) ? "host default" : settings.TargetTriple)}");
-                bool usesSqlite = runtimePlan.IncludedCoreIds.Contains("sqlite", StringComparer.OrdinalIgnoreCase);
                 ClangCompilationResult compilation = await compiler.CompileAsync(cPath, executablePath, usesGraphics, context.CancellationToken, objectPath, usesSqlite).ConfigureAwait(false);
                 ClangCompilationResult? assembly = null;
                 if (compilation.Succeeded && !compiler.UsesMsvc)
@@ -341,7 +344,7 @@ public sealed class KatjeCompilerDocument : Form
             SetStatus("Generating C11 source...");
             string cSource = await _tasks.Enqueue("Generate KatjeCompiler C source", context =>
             {
-                context.AddMessage("System", "Parsing BASIC, resolving selected runtime cores, and emitting composed C11 source.");
+                context.AddMessage("System", "Parsing BASIC, resolving available runtime bindings, and emitting composed C11 source.");
                 string generated = ApplyBasicGraphicsResolution(CompilerCore.TranslateToC(".bas", source), configuration);
                 RuntimeCoreBuildPlan runtimePlan = CompilerCore.CreateRuntimeBuildPlan(configuration, ".bas");
                 return Task.FromResult(CodeFormattingService.Format(
@@ -479,7 +482,7 @@ public sealed class KatjeCompilerDocument : Form
             TextAlign = ContentAlignment.TopLeft,
             Text = "KatjeCompiler Studio edits numbered and unnumbered BASIC programs, runs them in a cancellable step interpreter, and uses the BASIC language core to emit portable C11 before compiling with Clang.\r\n\r\nF5 runs or continues from the source page and refreshes the project file index on the Project Files page; F10 steps, and F7 generates and compiles. Choose a Windows or Linux target for each project. Configure LLVM Clang, workspace, and WSL settings from Tools > Compiler & Language Settings. C and classic Pascal source also use their language cores and build through generated C. Native graphics programs require SDL2 development files."
         });
-        pageTabs.TabPages.AddRange([sourcePage, generatedPage, graphicsPage, _setupPage, projectFilesPage, aboutPage]);
+        pageTabs.TabPages.AddRange([sourcePage, generatedPage, graphicsPage, _setupPage, _helpPage, projectFilesPage, aboutPage]);
 
         var commands = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.Top };
         commands.Items.Add(new ToolStripButton("New", null, (_, _) => NewSource()) { ToolTipText = "Clear the current editor" });

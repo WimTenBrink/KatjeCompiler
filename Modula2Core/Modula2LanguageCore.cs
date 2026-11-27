@@ -2,11 +2,11 @@ namespace Modula2Core;
 
 public sealed class Modula2LanguageCore : ILanguageCore
 {
-    private static readonly string[] Words = ["MODULE", "IMPORT", "CONST", "TYPE", "RECORD", "ARRAY", "OF", "VAR", "PROCEDURE", "BEGIN", "END", "IF", "THEN", "ELSIF", "ELSE", "CASE", "WHILE", "DO", "REPEAT", "UNTIL", "FOR", "TO", "BY", "LOOP", "EXIT", "TRUE", "FALSE", "InOut", "RealInOut", "MathLib0", "ARG_COUNT", "ReadString", "ARG", "DATETIME_NOW", "JSON_READ_FILE", "JSON_WRITE_FILE", "JSON_WRITE_STRING_FILE", "JSON_GET_STRING", "JSON_GET_NUMBER", "JSON_GET_BOOLEAN", "JSON_ENCODE_STRING", "CRYPTO_SHA1", "CRYPTO_SHA224", "CRYPTO_SHA256", "CRYPTO_BASE64_ENCODE", "CRYPTO_BASE64_DECODE", "CRYPTO_HEX_ENCODE", "CRYPTO_HEX_DECODE", "CRYPTO_CRC32", "INTEGER64", "CARDINAL64", "PARSE_INT64", "PARSE_UINT64", "FORMAT_INT64", "FORMAT_UINT64", "PARSE_REAL", "FORMAT_REAL", "PARSE_BOOLEAN", "BOOLEAN_TEXT", "STRING_LENGTH", "STRING_COPY", "STRING_CONCAT", "STRING_EQUALS", "STRING_UTF8_VALID", "REGEX_MATCH", "REGEX_SEARCH", "RANDOM_SEED", "RANDOM_UINT32", "RANDOM_RANGE", "RANDOM_REAL"];
+    private static readonly string[] Words = ["MODULE", "IMPORT", "CONST", "TYPE", "RECORD", "ARRAY", "OF", "VAR", "PROCEDURE", "BEGIN", "END", "IF", "THEN", "ELSIF", "ELSE", "CASE", "WHILE", "DO", "REPEAT", "UNTIL", "FOR", "TO", "BY", "LOOP", "EXIT", "TRUE", "FALSE", "InOut", "RealInOut", "MathLib0", "ARG_COUNT", "ReadString", "ARG", "DATETIME_NOW", "DATETIME_FORMAT_VALUE", "JSON_READ_FILE", "JSON_WRITE_FILE", "JSON_WRITE_STRING_FILE", "JSON_GET_STRING", "JSON_GET_NUMBER", "JSON_GET_BOOLEAN", "JSON_ENCODE_STRING", "CRYPTO_SHA1", "CRYPTO_SHA224", "CRYPTO_SHA256", "CRYPTO_BASE64_ENCODE", "CRYPTO_BASE64_DECODE", "CRYPTO_HEX_ENCODE", "CRYPTO_HEX_DECODE", "CRYPTO_CRC32", "INTEGER64", "CARDINAL64", "PARSE_INT64", "PARSE_UINT64", "FORMAT_INT64", "FORMAT_UINT64", "PARSE_REAL", "FORMAT_REAL", "PARSE_BOOLEAN", "BOOLEAN_TEXT", "STRING_LENGTH", "STRING_COPY", "STRING_CONCAT", "STRING_EQUALS", "STRING_UTF8_VALID", "REGEX_MATCH", "REGEX_SEARCH", "RANDOM_SEED", "RANDOM_UINT32", "RANDOM_RANGE", "RANDOM_REAL"];
 
 
     private static readonly SyntaxHighlightingRule[] Rules = [
-        new(@"(?i)\b(ARG_COUNT|ARG|DATETIME_NOW|JSON_[A-Z_]+|CRYPTO_[A-Z0-9_]+|PARSE_[A-Z0-9_]+|FORMAT_[A-Z0-9_]+|BOOLEAN_TEXT|STRING_[A-Z_]+|REGEX_[A-Z_]+|RANDOM_[A-Z0-9_]+)\b", SyntaxTokenCategory.Function),
+        new(@"(?i)\b(ARG_COUNT|ARG|DATETIME_NOW|DATETIME_FORMAT_VALUE|JSON_[A-Z_]+|CRYPTO_[A-Z0-9_]+|PARSE_[A-Z0-9_]+|FORMAT_[A-Z0-9_]+|BOOLEAN_TEXT|STRING_[A-Z_]+|REGEX_[A-Z_]+|RANDOM_[A-Z0-9_]+)\b", SyntaxTokenCategory.Function),
         new(@"(?i)\b(MODULE|IMPORT|CONST|TYPE|RECORD|ARRAY|OF|VAR|PROCEDURE|BEGIN|END|IF|THEN|ELSIF|ELSE|CASE|WHILE|DO|REPEAT|UNTIL|FOR|TO|BY|LOOP|EXIT)\b", SyntaxTokenCategory.Keyword),
         new(@"(?i)\b(INTEGER|CARDINAL|INTEGER64|CARDINAL64|REAL|BOOLEAN|CHAR)\b", SyntaxTokenCategory.Type),
         new(@"\b(InOut|RealInOut|MathLib0)\.[A-Za-z_][A-Za-z0-9_]*", SyntaxTokenCategory.Function),
@@ -379,13 +379,13 @@ internal sealed class ModulaParser
                 {
                     Take(); Expect("("); string index = ParseExpression(); Expect(")"); _needsArgs = true; text = "rb_args_get((int)(" + index + "))";
                 }
-                else if (Is("BOOLEAN_TEXT") && Peek(1).Text == "(")
+                else if ((Is("BOOLEAN_TEXT") || Is("DATETIME_FORMAT_VALUE")) && Peek(1).Text == "(")
                     text = ParseRuntimeIntrinsic(Take());
                 else if (IsIdentifier() && GetVariable(Current) is { IsArray: true, ElementType: "char" } buffer)
                 {
                     Take(); text = "(const char*)" + buffer.Name;
                 }
-                else Error(Current, "WriteString accepts a string literal, ARRAY OF CHAR, ARG(index), or BOOLEAN_TEXT(value).");
+                else Error(Current, "WriteString accepts a string literal, ARRAY OF CHAR, ARG(index), BOOLEAN_TEXT(value), or DATETIME_FORMAT_VALUE(...).");
                 Expect(")"); Match(";"); _needsIo = true; _needsIoWriteText = true; output.Append("    rb_console_write_text(").Append(text).AppendLine(");"); return;
             }
             if (operation.Equals("WriteInt", StringComparison.OrdinalIgnoreCase))
@@ -430,6 +430,12 @@ internal sealed class ModulaParser
     {
         string intrinsic = name.Text.ToUpperInvariant();
         Expect("(");
+        if (intrinsic == "DATETIME_FORMAT_VALUE")
+        {
+            string epoch = ParseExpression(); Expect(","); string format = ReadTextPointer(); Expect(","); string utc = ParseExpression(); Expect(")");
+            _runtimePrototypes.Add("const char *rb_datetime_format_value(double,const char*,int);");
+            return $"rb_datetime_format_value((double)({epoch}),{format},(int)({utc}))";
+        }
         if (intrinsic is "RANDOM_SEED" or "RANDOM_UINT32" or "RANDOM_RANGE" or "RANDOM_REAL")
         {
             string first = intrinsic == "RANDOM_UINT32" || intrinsic == "RANDOM_REAL" ? string.Empty : ParseExpression();
@@ -588,7 +594,8 @@ internal sealed class ModulaParser
         return "(char*)" + variable.Name;
     }
 
-    private static bool IsRuntimeIntrinsic(string name) => name.StartsWith("JSON_", StringComparison.OrdinalIgnoreCase)
+    private static bool IsRuntimeIntrinsic(string name) => name.Equals("DATETIME_FORMAT_VALUE", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("JSON_", StringComparison.OrdinalIgnoreCase)
         || name.StartsWith("CRYPTO_", StringComparison.OrdinalIgnoreCase)
         || name.ToUpperInvariant() is "PARSE_INT64" or "PARSE_UINT64" or "FORMAT_INT64" or "FORMAT_UINT64"
             or "PARSE_REAL" or "FORMAT_REAL" or "PARSE_BOOLEAN" or "BOOLEAN_TEXT"

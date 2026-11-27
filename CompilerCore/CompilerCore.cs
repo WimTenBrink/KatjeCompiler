@@ -19,7 +19,6 @@ public static class CompilerCore
     public static IReadOnlyCollection<RuntimeCoreLanguageBinding> RuntimeLanguageBindings => RuntimeCoreDefinitions
         .SelectMany(core => core.LanguageBindings.Select(binding => new RuntimeCoreLanguageBinding(core.Id, binding.Key, binding.Value)))
         .ToArray();
-    public static IReadOnlyList<string> DefaultRuntimeCoreIds => ProjectRuntimeCoreCatalog.DefaultCoreIds;
     public static IReadOnlyList<string> GetRuntimeCompletionWords(string languageId) => ProjectRuntimeCoreCatalog.CompletionWords(languageId);
 
     public static ILanguageCore GetLanguage(string sourceExtension) => LanguageCoreRegistry.GetForExtension(sourceExtension);

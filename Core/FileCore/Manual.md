@@ -1,6 +1,6 @@
 # FileCore Manual
 
-FileCore provides simple buffered file operations using the C standard library. Select **File I/O** on the project Setup page to include it. It maintains 32 channels numbered 0 through 31; each channel can have one open file at a time. See [native-language examples](../RuntimeCore/LanguageExamples.md#filecore) for the C API and SQL named-stream form; BASIC file statements currently use a separate compatibility runtime.
+FileCore provides simple buffered file operations using the C standard library. Its functions are included automatically for supported languages when referenced. It maintains 32 channels numbered 0 through 31; each channel can have one open file at a time. See [native-language examples](../RuntimeCore/LanguageExamples.md#filecore) for the C API and SQL named-stream form; BASIC file statements currently use a separate compatibility runtime.
 
 ## API
 

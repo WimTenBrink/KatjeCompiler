@@ -19,6 +19,7 @@ public sealed class SourceCodeDocument : Form
     private readonly ToolStripStatusLabel _pathStatus = new();
     private readonly ToolStripComboBox _projectTarget = new() { DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 100 };
     private readonly ProjectSetupPage _setupPage = new();
+    private readonly ProjectHelpPage _helpPage;
     private readonly ProjectFilesPage _projectFiles;
     private readonly AutocompleteMenu _completion;
     private string? _sourcePath;
@@ -40,7 +41,7 @@ public sealed class SourceCodeDocument : Form
         _extension = BasicProjectWorkspaceService.NormalizeSourceExtension(Path.GetExtension(sourcePath));
         if (_extension == ".bas") throw new ArgumentException("Use the BASIC document for .bas files.", nameof(sourcePath));
         _languageCore = CompilerCore.GetLanguage(_extension);
-        _setupPage.SetLanguage(_extension);
+        _helpPage = new ProjectHelpPage(_languageCore, tasks, _lifetime.Token);
         _sourcePath = sourcePath;
         _report = report;
         _tasks = tasks;
@@ -94,7 +95,7 @@ public sealed class SourceCodeDocument : Form
     public void SaveProgram() => _ = SaveToPathAsync(_sourcePath ?? string.Empty);
     public void SaveProgramAs() => OpenSavePicker();
     public void CompileProgram() => _ = CompileAsync();
-    public void RunCompiledProgram() => RunCompiledAsync();
+    public void RunCompiledProgram() => _ = RunCompiledAsync();
 
     private string LanguageName => _languageCore.Name;
 
@@ -169,7 +170,7 @@ public sealed class SourceCodeDocument : Form
                 ? "This document edits C11 source directly. F7 sends the C source through its language core and compiles it with Clang. Ctrl+Space opens language-core completion; syntax coloring and manuals come from the C core."
                 : $"This document edits {_languageCore.Name} source. F7 translates its documented dialect to C11, then compiles the generated C with Clang. Unsupported syntax is reported with source line and column. Ctrl+Space opens language-core completion; open Help > Language References for the dialect manual."
         });
-        pages.TabPages.AddRange([sourcePage, outputPage, generatedPage, _setupPage, projectFilesPage, aboutPage]);
+        pages.TabPages.AddRange([sourcePage, outputPage, generatedPage, _setupPage, _helpPage, projectFilesPage, aboutPage]);
 
         var commands = new ToolStrip { Dock = DockStyle.Top, GripStyle = ToolStripGripStyle.Hidden };
         commands.Items.Add(new ToolStripButton("Save", null, (_, _) => SaveProgram()) { ToolTipText = "Save source" });
@@ -272,9 +273,13 @@ public sealed class SourceCodeDocument : Form
                     {
                         string backup = await _workspace.CreateBackupAsync(target, oldSource, context.CancellationToken).ConfigureAwait(false);
                         context.AddMessage("System", $"Created pre-overwrite backup: {backup}");
+                        await File.WriteAllTextAsync(target, content, context.CancellationToken).ConfigureAwait(false);
                     }
                 }
-                await File.WriteAllTextAsync(target, content, context.CancellationToken).ConfigureAwait(false);
+                else
+                {
+                    await File.WriteAllTextAsync(target, content, context.CancellationToken).ConfigureAwait(false);
+                }
                 return (target, content);
             }, _lifetime.Token);
             bool unchanged = string.Equals(_editor.Text, source, StringComparison.Ordinal);
@@ -346,7 +351,7 @@ public sealed class SourceCodeDocument : Form
             SetStatus($"Queued {_languageCore.Name} to C transpilation...");
             (string GeneratedC, string CPath) result = await _tasks.Enqueue($"Transpile {_languageCore.Name} to C", async context =>
             {
-                context.AddMessage("System", $"Translating {_languageCore.Name} source and composing selected runtime modules; native compilation is skipped.");
+                context.AddMessage("System", $"Translating {_languageCore.Name} source and composing its available runtime bindings; native compilation is skipped.");
                 BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
                 KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, projectName, context.CancellationToken).ConfigureAwait(false);
                 string sourceFile = _workspace.GetSourcePath(settings, projectName, _extension);
@@ -385,14 +390,14 @@ public sealed class SourceCodeDocument : Form
         }
     }
 
-    private async Task CompileAsync()
+    private async Task<bool> CompileAsync()
     {
         string? sourcePath = _sourcePath;
-        if (string.IsNullOrWhiteSpace(sourcePath)) { SetStatus("Save a named project before compiling."); return; }
-        if (!await SaveToPathAsync(sourcePath)) return;
+        if (string.IsNullOrWhiteSpace(sourcePath)) { SetStatus("Save a named project before compiling."); return false; }
+        if (!await SaveToPathAsync(sourcePath)) return false;
         string source = _editor.Text;
         sourcePath = _sourcePath;
-        if (string.IsNullOrWhiteSpace(sourcePath)) { SetStatus("Save a named project before compiling."); return; }
+        if (string.IsNullOrWhiteSpace(sourcePath)) { SetStatus("Save a named project before compiling."); return false; }
         try
         {
             SetStatus("Queued translation and C compilation...");
@@ -409,9 +414,11 @@ public sealed class SourceCodeDocument : Form
                 string cPath = Path.Combine(projectDirectory, "src", projectName + ".generated.c");
                 string generatedC = CompilerCore.TranslateToC(_extension, source);
                 RuntimeCoreBuildPlan runtimePlan = CompilerCore.CreateRuntimeBuildPlan(project, _extension);
-                await CompilerCore.PrepareRuntimeDependenciesAsync(project, Path.GetDirectoryName(cPath)!, context.CancellationToken).ConfigureAwait(false);
                 generatedC = CompilerCore.ComposeCSource(generatedC, runtimePlan, project,
                     optimizeGeneratedC: !_extension.Equals(".c", StringComparison.OrdinalIgnoreCase));
+                bool usesSqlite = generatedC.Contains("#include \"sqlite3.h\"", StringComparison.Ordinal);
+                if (usesSqlite)
+                    await CompilerCore.PrepareRuntimeDependenciesAsync(project, Path.GetDirectoryName(cPath)!, context.CancellationToken).ConfigureAwait(false);
                 generatedC = CodeFormattingService.AddSourceFileComment(generatedC, sourceFile);
                 generatedC = CodeFormattingService.Format(generatedC, ".c");
                 await WriteSourceForBuildAsync(sourceFile, source, context.CancellationToken).ConfigureAwait(false);
@@ -426,7 +433,6 @@ public sealed class SourceCodeDocument : Form
                 string objectPath = Path.Combine(projectDirectory, "obj", projectName + (useWsl ? ".o" : ".obj"));
                 context.AddMessage("System", $"{_languageCore.Name} core produced C11; compiling for {project.TargetPlatform} with {compiler.Executable}.");
                 bool usesGraphics = generatedC.Contains("#include <SDL2/SDL.h>", StringComparison.Ordinal);
-                bool usesSqlite = runtimePlan.IncludedCoreIds.Contains("sqlite", StringComparer.OrdinalIgnoreCase);
                 ClangCompilationResult compilation = await compiler.CompileAsync(cPath, output, usesGraphics, context.CancellationToken, objectPath, usesSqlite).ConfigureAwait(false);
                 ClangCompilationResult? assembly = null;
                 string assemblyPath = Path.ChangeExtension(cPath, ".s");
@@ -448,8 +454,9 @@ public sealed class SourceCodeDocument : Form
             DisplayBuildResult(artifact.Compilation.Succeeded, artifact.Compilation.ExitCode, artifact.Compilation.StandardOutput,
                 artifact.Compilation.StandardError, artifact.Compilation.ExecutablePath, source, artifact.SourceWarning,
                 artifact.Assembly, artifact.SqliteAssemblyPath, artifact.AssemblyUnsupported);
+            return artifact.Compilation.Succeeded;
         }
-        catch (OperationCanceledException) { SetStatus("Compilation cancelled."); }
+        catch (OperationCanceledException) { SetStatus("Compilation cancelled."); return false; }
         catch (LanguageSyntaxException exception)
         {
             string message = $"{_languageCore.Name} error at line {exception.Diagnostic.Line}, column {exception.Diagnostic.Column}: {exception.Diagnostic.Message}";
@@ -457,11 +464,13 @@ public sealed class SourceCodeDocument : Form
             ShowCompilerErrors($"{LanguageName} source errors", string.Empty, message,
                 [new CompilerDiagnostic("Error", _sourcePath ?? string.Empty, exception.Diagnostic.Line, exception.Diagnostic.Column, exception.Diagnostic.Message)], generatedCode: false);
             SetStatus("Source translation reported an error.");
+            return false;
         }
         catch (Exception exception)
         {
             SetStatus("Compilation failed.");
             _report(exception, $"Compile {LanguageName} source");
+            return false;
         }
     }
 
@@ -479,12 +488,54 @@ public sealed class SourceCodeDocument : Form
         await File.WriteAllTextAsync(targetPath, source, cancellationToken).ConfigureAwait(false);
     }
 
-    private void RunCompiledAsync()
+    private async Task RunCompiledAsync()
     {
         string? sourcePath = _sourcePath;
         if (string.IsNullOrWhiteSpace(sourcePath)) { SetStatus("Save and compile a named project first."); return; }
         if (MdiParent is not MdiMainForm main) { SetStatus("The interactive terminal requires the main workspace."); return; }
+        if (!await SaveToPathAsync(sourcePath)) return;
+        sourcePath = _sourcePath;
+        if (string.IsNullOrWhiteSpace(sourcePath)) return;
         string name = Path.GetFileNameWithoutExtension(sourcePath);
+        try
+        {
+            bool needsBuild = await _tasks.Enqueue($"Check {LanguageName} executable freshness", async context =>
+            {
+                BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
+                KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, name, context.CancellationToken).ConfigureAwait(false);
+                bool useWsl = project.TargetPlatform == "Linux";
+                string directory = _workspace.GetProjectDirectory(settings, name);
+                string executable = Path.Combine(directory, "bin", project.TargetPlatform, name + (useWsl ? "" : ".exe"));
+                if (!File.Exists(executable))
+                {
+                    string legacyExecutable = Path.Combine(directory, "bin", name + (useWsl ? "" : ".exe"));
+                    if (File.Exists(legacyExecutable)) executable = legacyExecutable;
+                    else return true;
+                }
+                return File.GetLastWriteTimeUtc(sourcePath) > File.GetLastWriteTimeUtc(executable);
+            }, _lifetime.Token);
+            if (needsBuild)
+            {
+                SetStatus("Source is newer than the executable; compiling before running...");
+                if (!await CompileAsync())
+                {
+                    SetStatus("Run cancelled because the latest source did not compile.");
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException) { SetStatus("Run cancelled."); return; }
+        catch (Exception exception)
+        {
+            SetStatus("Could not check whether the executable is up to date.");
+            _report(exception, $"Check {LanguageName} executable freshness");
+            return;
+        }
+        if (_dirty)
+        {
+            SetStatus("Source changed while checking or compiling; save and run again.");
+            return;
+        }
         main.OpenCompiledProgramTerminal($"{LanguageName}: {name}", $"Run compiled {LanguageName} project", async cancellationToken =>
         {
             BasicCompilerSettings settings = await _settings.LoadAsync(cancellationToken).ConfigureAwait(false);
@@ -661,7 +712,7 @@ public sealed class SourceCodeDocument : Form
             string projectName = Path.GetFileNameWithoutExtension(sourcePath);
             string generated = await _tasks.Enqueue($"Generate {_languageCore.Name} C source", async context =>
             {
-                context.AddMessage("System", $"Translating {_languageCore.Name} source and composing selected runtime modules.");
+                context.AddMessage("System", $"Translating {_languageCore.Name} source and composing its available runtime bindings.");
                 BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
                 KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, projectName, context.CancellationToken).ConfigureAwait(false);
                 string translated = CompilerCore.TranslateToC(_extension, source);

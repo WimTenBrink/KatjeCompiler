@@ -9,6 +9,7 @@ public sealed record LanguageCodeExample(
     IReadOnlyList<string> RuntimeCoreIds,
     string Source)
 {
+    public string? RuntimeCoreId { get; init; }
     public override string ToString() => Name;
 }
 
@@ -26,9 +27,10 @@ public sealed class BasicProjectExamplesService(string settingsDirectory)
             string json = await File.ReadAllTextAsync(_examplesPath, cancellationToken).ConfigureAwait(false);
             LanguageCodeExample[] examples = JsonSerializer.Deserialize<LanguageCodeExample[]>(json)
                 ?? throw new JsonException($"Language examples are empty or invalid: {_examplesPath}");
+            examples = MigrateLegacyLanguageIds(examples);
             Validate(examples);
             int catalogVersion = await LoadCatalogVersionAsync(cancellationToken).ConfigureAwait(false);
-            if (catalogVersion >= BuiltInCatalogVersion) return examples;
+            if (catalogVersion >= BuiltInCatalogVersion) return IncludeRuntimeExamples(examples);
 
             LanguageCodeExample[] builtInExamples = CreateDefaults();
             Validate(builtInExamples);
@@ -44,7 +46,7 @@ public sealed class BasicProjectExamplesService(string settingsDirectory)
                 Log.Information("Added {ExampleCount} built-in language examples to {ExamplesPath}", merged.Count - examples.Length, _examplesPath);
             }
             await SaveCatalogVersionAsync(cancellationToken).ConfigureAwait(false);
-            return merged;
+            return IncludeRuntimeExamples(merged);
         }
 
         LanguageCodeExample[] defaults = CreateDefaults();
@@ -53,7 +55,31 @@ public sealed class BasicProjectExamplesService(string settingsDirectory)
         await File.WriteAllTextAsync(_examplesPath, JsonSerializer.Serialize(defaults, JsonOptions), cancellationToken).ConfigureAwait(false);
         await SaveCatalogVersionAsync(cancellationToken).ConfigureAwait(false);
         Log.Information("Created default language example catalog at {ExamplesPath} with {ExampleCount} examples", _examplesPath, defaults.Length);
-        return defaults;
+        return IncludeRuntimeExamples(defaults);
+    }
+
+    private static LanguageCodeExample[] MigrateLegacyLanguageIds(IEnumerable<LanguageCodeExample> examples) => examples
+        .Select(example => example.LanguageId.Equals("awk", StringComparison.OrdinalIgnoreCase)
+            ? example with { LanguageId = "awk-bounded", LanguageName = CompilerCore.GetLanguage(example.Extension).Name }
+            : example)
+        .ToArray();
+
+    private static IReadOnlyList<LanguageCodeExample> IncludeRuntimeExamples(IReadOnlyList<LanguageCodeExample> examples)
+    {
+        List<LanguageCodeExample> allExamples = examples.ToList();
+        foreach (IRuntimeCore runtime in ProjectRuntimeCoreCatalog.CreateCores())
+            foreach (string languageId in runtime.LanguageBindings.Keys)
+            {
+                ILanguageCore language = CompilerCore.Languages.Single(core => core.Id.Equals(languageId, StringComparison.OrdinalIgnoreCase));
+                string extension = language.SourceExtensions.First();
+                string translated = CompilerCore.TranslateToC(extension, runtime.GetExample(languageId));
+                RuntimeCoreBuildPlan plan = CompilerCore.CreateRuntimeBuildPlan(new KatjeCompilerProjectConfiguration(), extension);
+                _ = CompilerCore.ComposeCSource(translated, plan, new KatjeCompilerProjectConfiguration());
+                allExamples.Add(new LanguageCodeExample(language.Id, language.Name, extension,
+                    $"{runtime.Definition.Name} runtime", $"Demonstrates {runtime.Definition.Name} in {language.Name}.",
+                    [runtime.Definition.Id], runtime.GetExample(language.Id)) { RuntimeCoreId = runtime.Definition.Id });
+            }
+        return allExamples;
     }
 
     private async Task<int> LoadCatalogVersionAsync(CancellationToken cancellationToken)
@@ -76,12 +102,12 @@ public sealed class BasicProjectExamplesService(string settingsDirectory)
         Example(".bas", "Command-line arguments", "Print the number of command-line arguments and the first argument when present.", ["arguments"], "PRINT ARGCOUNT()\nIF ARGCOUNT() > 0 THEN PRINT ARGV$(0)"),
         Example(".bas", "MathCore", "Evaluate square root and sine functions through the BASIC MathCore bindings.", ["math"], "PRINT SQR(81) + SIN(0.5)"),
         Example(".c", "Hello World", "A complete C11 console program.", [], "#include <stdio.h>\n\nint main(void)\n{\n    puts(\"Hello from C!\");\n    return 0;\n}"),
-        Example(".c", "Parse and write CSV", "Parse a CSV record and write a correctly quoted CSV row. Select CsvCore and ConsoleCore in Setup.", ["csv", "console"], "int main(void)\n{\n    char record[] = \"Ada,42\";\n    char *fields[2];\n    int count = rb_csv_parse(record, ',', fields, 2);\n    if (count == 2) {\n        rb_csv_write_field(fields[0], ',');\n        rb_csv_write_delimiter(',');\n        rb_csv_write_field(fields[1], ',');\n        rb_csv_write_newline();\n    }\n    return 0;\n}"),
+        Example(".c", "Parse and write CSV", "Parse a CSV record and write a correctly quoted CSV row. Required runtime functions are added automatically.", ["csv", "console"], "int main(void)\n{\n    char record[] = \"Ada,42\";\n    char *fields[2];\n    int count = rb_csv_parse(record, ',', fields, 2);\n    if (count == 2) {\n        rb_csv_write_field(fields[0], ',');\n        rb_csv_write_delimiter(',');\n        rb_csv_write_field(fields[1], ',');\n        rb_csv_write_newline();\n    }\n    return 0;\n}"),
         Example(".c", "Read a JSON file", "Read settings.json containing {\"user\":\"Ada\"} and print its user field.", ["json", "console"], "int main(void)\n{\n    char document[512];\n    char user[128];\n    if (rb_json_read_file(\"settings.json\", document, sizeof document) &&\n        rb_json_get_string(document, \"user\", user, sizeof user)) {\n        rb_console_write_text(user);\n        rb_console_newline();\n    }\n    return 0;\n}"),
         Example(".c", "Command-line arguments", "Print the argument count and first argument using ArgumentsCore.", ["arguments", "console"], "int main(void)\n{\n    int count = rb_args_count();\n    rb_console_write_integer(count, 0);\n    rb_console_newline();\n    if (count > 0) {\n        rb_console_write_text(rb_args_get(0));\n        rb_console_newline();\n    }\n    return 0;\n}"),
         Example(".c", "Date and time", "Format the current UTC time with DateTimeCore and print it with ConsoleCore.", ["datetime", "console"], "int main(void)\n{\n    char stamp[32];\n    if (rb_datetime_format(rb_datetime_now(), \"%Y-%m-%d\", stamp, sizeof stamp, 1)) {\n        rb_console_write_text(stamp);\n        rb_console_newline();\n    }\n    return 0;\n}"),
         Example(".pas", "Hello World", "A complete classic Pascal console program.", ["console"], "program Hello;\nbegin\n  writeln('Hello from Pascal!');\nend."),
-        Example(".pas", "Crypto and date/time", "Use Pascal's documented CryptoCore and DateTimeCore wrappers. Select all listed cores in Setup.", ["crypto", "datetime", "console"], "program RuntimeExample;\nbegin\n  writeln('SHA-256: ', Sha256('hello'));\n  writeln('Base64: ', Base64Encode('hello'));\n  writeln('Today: ', DateTimeFormat(DateTimeNow(), '%Y-%m-%d', 1));\nend."),
+        Example(".pas", "Crypto and date/time", "Use Pascal's documented CryptoCore and DateTimeCore wrappers; required runtime functions are added automatically.", ["crypto", "datetime", "console"], "program RuntimeExample;\nbegin\n  writeln('SHA-256: ', Sha256('hello'));\n  writeln('Base64: ', Base64Encode('hello'));\n  writeln('Today: ', DateTimeFormat(DateTimeNow(), '%Y-%m-%d', 1));\nend."),
         Example(".pas", "Read a JSON file", "Read settings.json containing a user field and retrieve it with JsonGet.", ["json", "console"], "program JsonExample;\nbegin\n  writeln(JsonGet(JsonLoad('settings.json'), 'user'));\nend."),
         Example(".pas", "Command-line arguments", "Print the argument count and first argument when present.", ["arguments", "console"], "program ArgumentsExample;\nbegin\n  writeln(ParamCount());\n  if ParamCount() > 0 then writeln(ParamStr(1));\nend."),
         Example(".f77", "Console output", "Print a numeric value using the supported Fortran 77 console subset.", ["console"], "      PROGRAM RUNTIMEEXAMPLE\n      INTEGER COUNT\n      COUNT = 42\n      PRINT *, COUNT\n      END PROGRAM RUNTIMEEXAMPLE"),
@@ -93,11 +119,11 @@ public sealed class BasicProjectExamplesService(string settingsDirectory)
         Example(".lisp", "Console output", "Evaluate an integer expression and print its result.", [], "(setq total (+ 40 2))\n(print total)"),
         Example(".cob", "Console output", "Display text and a numeric value using the supported COBOL subset.", ["console"], "IDENTIFICATION DIVISION.\nPROGRAM-ID. RUNTIMEEXAMPLE.\nDATA DIVISION.\nWORKING-STORAGE SECTION.\n01 WS-VALUE PIC 9(4) VALUE 42.\nPROCEDURE DIVISION.\nDISPLAY \"Value: \" WS-VALUE.\nSTOP RUN."),
         Example(".plm", "Console output", "Print values using the PL/M console intrinsic.", ["console"], "DO;\n    PRINT(\"Value: \", 42);\nEND;"),
-        Example(".plm", "SHA-256", "Hash a string using the PL/M CryptoCore buffer intrinsic. Select CryptoCore and ConsoleCore in Setup.", ["crypto", "console"], "DECLARE digest256(65) BYTE;\nDECLARE status INTEGER;\nDO;\n    status := CRYPTO_SHA256(\"hello\", 5, digest256, 65);\n    PRINT(\"SHA-256: \", digest256);\nEND;"),
+        Example(".plm", "SHA-256", "Hash a string using the PL/M CryptoCore buffer intrinsic. Required runtime functions are added automatically.", ["crypto", "console"], "DECLARE digest256(65) BYTE;\nDECLARE status INTEGER;\nDO;\n    status := CRYPTO_SHA256(\"hello\", 5, digest256, 65);\n    PRINT(\"SHA-256: \", digest256);\nEND;"),
         Example(".plm", "Read a JSON file", "Read settings.json and retrieve its user field using bounded PL/M buffers.", ["json", "console"], "DECLARE document(512) BYTE;\nDECLARE user(128) BYTE;\nDECLARE status INTEGER;\nDO;\n    status := JSON_READ_FILE(\"settings.json\", document, 512);\n    status := JSON_GET_STRING(document, \"user\", user, 128);\n    PRINT(\"User: \", user);\nEND;"),
         Example(".plm", "Command-line arguments", "Print the command-line argument count and first argument when present.", ["arguments", "console"], "DO;\n    PRINT(\"argument count: \", ARG_COUNT());\n    IF ARG_COUNT() > 0 THEN PRINT(\"first: \", ARG(0)); END;\nEND;"),
         Example(".mod", "Console output", "Write a greeting using the Modula-2 InOut module.", ["console"], "MODULE RuntimeExample;\nIMPORT InOut;\nBEGIN\n  InOut.WriteString(\"Hello from Modula-2!\");\n  InOut.WriteLn;\nEND RuntimeExample."),
-        Example(".mod", "SHA-256", "Hash a string using the Modula-2 CryptoCore buffer intrinsic. Select CryptoCore and ConsoleCore in Setup.", ["crypto", "console"], "MODULE RuntimeExample;\nIMPORT InOut;\nTYPE DigestBuffer = ARRAY [0..64] OF CHAR;\nVAR Digest: DigestBuffer;\n    Status: INTEGER;\nBEGIN\n  Status := CRYPTO_SHA256(\"hello\", 5, Digest, 65);\n  InOut.WriteString(\"SHA-256 computed\");\n  InOut.WriteLn;\nEND RuntimeExample."),
+        Example(".mod", "SHA-256", "Hash a string using the Modula-2 CryptoCore buffer intrinsic. Required runtime functions are added automatically.", ["crypto", "console"], "MODULE RuntimeExample;\nIMPORT InOut;\nTYPE DigestBuffer = ARRAY [0..64] OF CHAR;\nVAR Digest: DigestBuffer;\n    Status: INTEGER;\nBEGIN\n  Status := CRYPTO_SHA256(\"hello\", 5, Digest, 65);\n  InOut.WriteString(\"SHA-256 computed\");\n  InOut.WriteLn;\nEND RuntimeExample."),
         Example(".mod", "Read a JSON file", "Read settings.json and retrieve its user field using Modula-2 buffers.", ["json", "console"], "MODULE JsonExample;\nIMPORT InOut;\nTYPE DocumentBuffer = ARRAY [0..511] OF CHAR;\n     UserBuffer = ARRAY [0..127] OF CHAR;\nVAR Document: DocumentBuffer;\n    User: UserBuffer;\n    Status: INTEGER;\nBEGIN\n  Status := JSON_READ_FILE(\"settings.json\", Document, 512);\n  Status := JSON_GET_STRING(Document, \"user\", User, 128);\n  InOut.WriteString(User);\n  InOut.WriteLn;\nEND JsonExample."),
         Example(".mod", "Command-line arguments", "Print the argument count and first argument when present.", ["arguments", "console"], "MODULE ArgumentsExample;\nIMPORT InOut;\nBEGIN\n  InOut.WriteInt(ARG_COUNT(), 0);\n  InOut.WriteLn;\n  IF ARG_COUNT() > 0 THEN InOut.WriteString(ARG(0)); InOut.WriteLn END;\nEND ArgumentsExample."),
         Example(".sql", "CSV sales pipeline", "Read CSV records from stdin, group sales by region, and write the result as CSV to stdout.", ["console", "file"], "STREAM sales FROM STDIN FORMAT CSV HEADER (region TEXT, amount REAL);\nSELECT region, SUM(amount) AS total\nFROM sales\nGROUP BY region\nORDER BY total DESC\nTO STDOUT FORMAT CSV HEADER;"),
@@ -109,7 +135,7 @@ public sealed class BasicProjectExamplesService(string settingsDirectory)
         Example(".c", "Read a text file", "Read notes.txt one line at a time with FileCore and print each line with ConsoleCore.", ["file", "console"], "int main(void)\n{\n    char line[256];\n    if (rb_file_open(1, \"notes.txt\", \"I\")) {\n        while (rb_file_read_line(1, line, sizeof line)) {\n            rb_console_write_text(line);\n            rb_console_newline();\n        }\n        (void)rb_file_close(1);\n    }\n    return 0;\n}"),
         Example(".c", "MathCore", "Evaluate square root and sine through MathCore and print the result with ConsoleCore.", ["math", "console"], "int main(void)\n{\n    double value = rb_math_sqrt(81.0) + rb_math_sin(0.5);\n    rb_console_write_text(\"result: \" );\n    rb_console_write_real(value, 6);\n    rb_console_newline();\n    return 0;\n}"),
         Example(".c", "Graphics window", "Open a GraphicsCore window, draw a line, wait for the user to close it, and release resources.", ["graphics"], "int main(void)\n{\n    if (rb_graphics_init()) {\n        rb_graphics_clear(0);\n        rb_graphics_line(0, 0, 200, 120, 15);\n        rb_graphics_present();\n        rb_graphics_wait();\n        rb_graphics_close();\n    }\n    return 0;\n}"),
-        Example(".c", "SQLite table", "Create and query a SQLite table with SQLiteCore; select an sqlite3.c amalgamation file in Setup.", ["sqlite"], "int main(void)\n{\n    if (!rb_sqlite_open(\"sample.db\")) return 1;\n    if (rb_sqlite_exec(\"CREATE TABLE IF NOT EXISTS items(name TEXT);\") != SQLITE_OK) return 2;\n    if (rb_sqlite_query(\"SELECT name FROM items;\") != SQLITE_OK) return 3;\n    return rb_sqlite_close() == SQLITE_OK ? 0 : 4;\n}"),
+        Example(".c", "SQLite table", "Create and query a SQLite table; configure an sqlite3.c amalgamation in Build Options.", ["sqlite"], "int main(void)\n{\n    if (!rb_sqlite_open(\"sample.db\")) return 1;\n    if (rb_sqlite_exec(\"CREATE TABLE IF NOT EXISTS items(name TEXT);\") != SQLITE_OK) return 2;\n    if (rb_sqlite_query(\"SELECT name FROM items;\") != SQLITE_OK) return 3;\n    return rb_sqlite_close() == SQLITE_OK ? 0 : 4;\n}"),
         Example(".pas", "MathCore", "Use Pascal's MathCore bindings to evaluate square root and sine.", ["math", "console"], "program MathExample;\nbegin\n  writeln(sqrt(81) + sin(0.5));\nend."),
         Example(".plm", "Current time", "Read and print the current UTC epoch value using PL/M's DateTimeCore intrinsic.", ["datetime", "console"], "DECLARE now REAL;\nDO;\n    now := DATETIME_NOW();\n    PRINT(\"UTC epoch seconds: \", now);\nEND;"),
         Example(".mod", "MathCore", "Use Modula-2 MathLib0 bindings to evaluate square root and sine.", ["math", "console"], "MODULE MathExample;\nIMPORT InOut, MathLib0, RealInOut;\nVAR Value: REAL;\nBEGIN\n  Value := MathLib0.Sqrt(81.0) + MathLib0.Sin(0.5);\n  InOut.WriteString(\"result: \" );\n  RealInOut.WriteReal(Value);\n  InOut.WriteLn;\nEND MathExample."),

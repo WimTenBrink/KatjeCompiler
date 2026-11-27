@@ -1,6 +1,6 @@
 # SQLiteCore Manual
 
-SQLiteCore provides SQLite through the official C amalgamation. Select **SQLite** on the project Setup page and select the official `sqlite3.c` file. The build copies it into the project's `src` directory and compiles it into the executable; no SQLite shared library is required at runtime. Obtain the amalgamation from [sqlite.org](https://www.sqlite.org/download.html) and comply with the SQLite blessing/license terms included with the source distribution.
+SQLiteCore provides SQLite through the official C amalgamation when its C APIs are referenced. Set the official `sqlite3.c` path in Build Options. The build copies it into the project's `src` directory and compiles it into the executable; no SQLite shared library is required at runtime. Obtain the amalgamation from [sqlite.org](https://www.sqlite.org/download.html) and comply with the SQLite blessing/license terms included with the source distribution.
 
 SQLiteCore declares a dependency on ConsoleCore, which the build composer includes automatically. `rb_sqlite_query` writes column names and text-formatted row values to standard output, separated by tabs; it does not provide typed result callbacks or parameter binding. See [native-language examples](../RuntimeCore/LanguageExamples.md#sqlitecore); SQLiteCore currently exposes its API to C source only, and the SQL pipeline language is independent of SQLite.
 

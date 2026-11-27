@@ -95,7 +95,7 @@ public sealed class DateTimeRuntimeCore : IRuntimeCore
             struct tm parts;
         #ifdef _WIN32
             if (utc) { if (gmtime_s(&parts, &value) != 0) return 0; }
-            else { if (localtime_s(&value, &parts) != 0) return 0; }
+            else { if (localtime_s(&parts, &value) != 0) return 0; }
         #else
             if (utc) { if (!gmtime_r(&value, &parts)) return 0; }
             else { if (!localtime_r(&value, &parts)) return 0; }

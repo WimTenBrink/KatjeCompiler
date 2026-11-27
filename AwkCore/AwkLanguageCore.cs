@@ -11,7 +11,7 @@ public sealed class AwkLanguageCore : ILanguageCore
         new(@"#.*$", SyntaxTokenCategory.Comment)
     ];
 
-    public string Id => "awk";
+    public string Id => "awk-bounded";
     public string Name => "AWK (record-processing subset)";
     public IReadOnlyList<string> SourceExtensions => [".awk"];
     public IReadOnlyList<string> CompletionWords => Words;

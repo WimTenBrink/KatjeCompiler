@@ -15,7 +15,7 @@ PRINT "Date: "; DATEFORMAT$(DATETIME(), "%Y-%m-%d", 1)
 
 ## C (`.c`)
 
-C can call selected runtime APIs directly. This example uses CsvCore and ConsoleCore; select both cores.
+C can call runtime APIs directly. This example uses CsvCore and ConsoleCore; both are included automatically when their APIs are used.
 
 ```c
 char record[] = "Ada,42";
