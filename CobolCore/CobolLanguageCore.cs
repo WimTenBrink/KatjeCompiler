@@ -5,7 +5,7 @@ public sealed class CobolLanguageCore : ILanguageCore
     private static readonly string[] Words = [
         "IDENTIFICATION", "DIVISION", "PROGRAM-ID", "DATA", "WORKING-STORAGE", "SECTION", "PROCEDURE", "PIC", "PICTURE",
         "VALUE", "IS", "DISPLAY", "ACCEPT", "MOVE", "TO", "COMPUTE", "ADD", "SUBTRACT", "FROM", "MULTIPLY", "BY",
-        "DIVIDE", "INTO", "IF", "ELSE", "END-IF", "STOP", "RUN", "GOBACK", "CONTINUE", "WITH", "NO", "ADVANCING"
+        "DIVIDE", "INTO", "IF", "ELSE", "END-IF", "STOP", "RUN", "GOBACK", "CONTINUE", "WITH", "NO", "ADVANCING", "CALL", "USING", "RETURNING"
     ];
     private static readonly SyntaxHighlightingRule[] Rules = [
         new(@"\b(IDENTIFICATION|DIVISION|PROGRAM-ID|DATA|WORKING-STORAGE|SECTION|PROCEDURE|PIC|PICTURE|VALUE|IS|TO|FROM|BY|INTO|IF|ELSE|END-IF|STOP|RUN|GOBACK|CONTINUE|WITH|NO|ADVANCING)\b", SyntaxTokenCategory.Keyword),
@@ -38,15 +38,27 @@ public sealed class CobolLanguageCore : ILanguageCore
 
     private sealed class Translator
     {
-        private sealed record Variable(string Name, string CName, bool IsString);
+        private sealed record Variable(string Name, string CName, bool IsString, string? GroupName = null, int StringCapacity = 4096, string SqlType = "REAL");
+        private sealed record DatabaseOptions(string TableName, string? PrimaryKey, string? ForeignKeyField, string? ReferencedTable, string? ReferencedColumn);
+        private sealed class RecordGroup(string name, string cName, DatabaseOptions? database)
+        {
+            public string Name { get; } = name;
+            public string CName { get; } = cName;
+            public DatabaseOptions? Database { get; } = database;
+            public List<Variable> Fields { get; } = [];
+        }
         private enum TokenKind { Word, Number, String, Symbol }
         private readonly record struct Token(TokenKind Kind, string Text, int Line, int Column);
+        private static readonly Regex GroupPattern = new(@"^\s*01\s+(?<name>[A-Z][A-Z0-9-]*)\s*\.\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex DeclarationPattern = new(
-            @"^\s*(?<level>01|77)\s+(?<name>[A-Z][A-Z0-9-]*)\s+(?:PIC|PICTURE)\s+(?<picture>(?:X|A)(?:\(\d+\))?|S?9(?:\(\d+\))?(?:V9(?:\(\d+\))?)?)\s*(?:VALUE\s+(?:IS\s+)?(?<value>.+?))?\s*\.?\s*$",
+            @"^\s*(?<level>01|05|77)\s+(?<name>[A-Z][A-Z0-9-]*)\s+(?:PIC|PICTURE)\s+(?<picture>(?:X|A)(?:\(\d+\))?|S?9(?:\(\d+\))?(?:V9(?:\(\d+\))?)?)\s*(?:VALUE\s+(?:IS\s+)?(?<value>.+?))?\s*\.?\s*$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private readonly string _source;
         private readonly List<Variable> _variables = [];
         private readonly Dictionary<string, Variable> _variablesByName = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<RecordGroup> _recordGroups = [];
+        private RecordGroup? _currentGroup;
+        private DatabaseOptions? _pendingDatabase;
         private readonly StringBuilder _body = new();
         private readonly List<(Variable Variable, string Value)> _initializers = [];
         private int _indent = 1;
@@ -62,6 +74,8 @@ public sealed class CobolLanguageCore : ILanguageCore
             for (int index = 0; index < lines.Length; index++)
             {
                 int lineNumber = index + 1;
+                Match databaseDirective = Regex.Match(lines[index], @"^\s*\*>\s*\$DATABASE\s+(?<options>.+?)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                if (databaseDirective.Success) { _pendingDatabase = ParseDatabaseOptions(databaseDirective.Groups["options"].Value, lineNumber); continue; }
                 string line = RemoveComment(lines[index]).Trim();
                 if (line.Length == 0) continue;
                 if (!inProcedure)
@@ -71,14 +85,12 @@ public sealed class CobolLanguageCore : ILanguageCore
                         inProcedure = true;
                         continue;
                     }
+                    Match group = GroupPattern.Match(line);
+                    if (group.Success) { AddRecordGroup(group.Groups["name"].Value, lineNumber); continue; }
                     Match declaration = DeclarationPattern.Match(line);
-                    if (declaration.Success)
-                    {
-                        AddVariable(declaration, lineNumber);
-                        continue;
-                    }
+                    if (declaration.Success) { AddVariable(declaration, lineNumber); continue; }
                     if (Regex.IsMatch(line, @"^\d{2}\s+", RegexOptions.CultureInvariant))
-                        Fail("Only elementary level 01 and 77 PIC declarations are supported.", lineNumber, 1);
+                        Fail("Expected an elementary PIC item or a level-01 group containing level-05 fields.", lineNumber, 1);
                     continue;
                 }
                 if (Regex.IsMatch(line, @"^END\s+PROGRAM\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) continue;
@@ -92,10 +104,18 @@ public sealed class CobolLanguageCore : ILanguageCore
             var output = new StringBuilder();
             output.AppendLine("/* Generated by the KatjeCompiler COBOL translator. */");
             output.AppendLine("int main(void) {");
-            foreach (Variable variable in _variables)
-                output.Append("    ").AppendLine(variable.IsString
-                    ? $"char {variable.CName}[4096] = {{0}};"
-                    : $"double {variable.CName} = 0;");
+            foreach (RecordGroup group in _recordGroups)
+            {
+                output.Append("    struct ").Append(group.CName).AppendLine(" {");
+                foreach (Variable field in group.Fields)
+                {
+                    string memberName = field.CName[(field.CName.LastIndexOf('.') + 1)..];
+                    output.Append("        ").AppendLine(field.IsString ? $"char {memberName}[{field.StringCapacity}];" : $"double {memberName};");
+                }
+                output.Append("    } ").Append(group.CName).AppendLine(" = {0};");
+            }
+            foreach (Variable variable in _variables.Where(variable => variable.GroupName is null))
+                output.Append("    ").AppendLine(variable.IsString ? $"char {variable.CName}[{variable.StringCapacity}] = {{0}};" : $"double {variable.CName} = 0;");
             foreach ((Variable variable, string value) in _initializers)
                 output.Append("    snprintf(").Append(variable.CName).Append(", sizeof ").Append(variable.CName).Append(", \"%s\", ")
                     .Append(EscapeCString(value)).AppendLine(");");
@@ -105,15 +125,35 @@ public sealed class CobolLanguageCore : ILanguageCore
             return output.ToString();
         }
 
+        private void AddRecordGroup(string sourceName, int line)
+        {
+            string cName = "cob_" + sourceName.ToLowerInvariant().Replace('-', '_');
+            if (_recordGroups.Any(group => group.Name.Equals(sourceName, StringComparison.OrdinalIgnoreCase)) || _variablesByName.ContainsKey(sourceName))
+                Fail($"Duplicate data name '{sourceName}'.", line, 1);
+            if (_pendingDatabase is { PrimaryKey: not null } options && !Regex.IsMatch(options.PrimaryKey, @"^[A-Z][A-Z0-9-]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                Fail("Database primary-key names must be COBOL data names.", line, 1);
+            _currentGroup = new RecordGroup(sourceName, cName, _pendingDatabase);
+            _recordGroups.Add(_currentGroup);
+            _pendingDatabase = null;
+        }
+
         private void AddVariable(Match declaration, int line)
         {
             string sourceName = declaration.Groups["name"].Value;
-            string cName = "cob_" + sourceName.ToLowerInvariant().Replace('-', '_');
-            bool isString = declaration.Groups["picture"].Value.StartsWith('X') || declaration.Groups["picture"].Value.StartsWith('A');
+            string level = declaration.Groups["level"].Value;
+            if (level == "05" && _currentGroup is null) Fail("A level-05 item must belong to a level-01 group.", line, 1);
+            if (level != "05") _currentGroup = null;
+            string fieldName = "cob_" + sourceName.ToLowerInvariant().Replace('-', '_');
+            string cName = level == "05" ? _currentGroup!.CName + "." + fieldName : fieldName;
+            string picture = declaration.Groups["picture"].Value;
+            bool isString = picture.StartsWith('X') || picture.StartsWith('A');
+            int stringCapacity = isString ? (int.TryParse(Regex.Match(picture, @"\((?<count>\d+)\)").Groups["count"].Value, out int width) ? width : 1) + 1 : 0;
+            string sqlType = isString ? "TEXT" : picture.Contains('V') || picture.Contains('v') ? "REAL" : "INTEGER";
             if (_variablesByName.ContainsKey(sourceName)) Fail($"Duplicate data name '{sourceName}'.", line, 1);
-            var variable = new Variable(sourceName, cName, isString);
+            var variable = new Variable(sourceName, cName, isString, level == "05" ? _currentGroup!.Name : null, stringCapacity, sqlType);
             _variables.Add(variable);
             _variablesByName.Add(sourceName, variable);
+            if (level == "05") _currentGroup!.Fields.Add(variable);
 
             string initialValue = declaration.Groups["value"].Value.Trim();
             if (initialValue.Length == 0) return;
@@ -126,6 +166,38 @@ public sealed class CobolLanguageCore : ILanguageCore
             if (!double.TryParse(initialValue, NumberStyles.Float, CultureInfo.InvariantCulture, out double numericValue))
                 Fail("Numeric PIC items require a numeric VALUE literal.", line, 1);
             _body.Append("    ").Append(cName).Append(" = ").Append(numericValue.ToString("R", CultureInfo.InvariantCulture)).AppendLine(";");
+        }
+
+        private static DatabaseOptions ParseDatabaseOptions(string text, int line)
+        {
+            Match options = Regex.Match(text,
+                @"^TABLE=(?<table>[A-Z_][A-Z0-9_]*)(?:\s+PRIMARYKEY=(?<pk>[A-Z][A-Z0-9-]*))?(?:\s+FOREIGNKEY=(?<fk>[A-Z][A-Z0-9-]*)\s+REFERENCES=(?<tableRef>[A-Z_][A-Z0-9_]*)\((?<columnRef>[A-Z][A-Z0-9-]*)\))?$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (!options.Success) Fail("Use *> $DATABASE TABLE=name [PRIMARYKEY=field] [FOREIGNKEY=field REFERENCES=table(column)].", line, 1);
+            return new DatabaseOptions(options.Groups["table"].Value, NullIfEmpty(options.Groups["pk"].Value),
+                NullIfEmpty(options.Groups["fk"].Value), NullIfEmpty(options.Groups["tableRef"].Value), NullIfEmpty(options.Groups["columnRef"].Value));
+
+            static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;
+        }
+
+        private static string CreateTableSql(RecordGroup group)
+        {
+            DatabaseOptions database = group.Database!;
+            if (group.Fields.Count == 0) throw new InvalidOperationException($"Database record '{group.Name}' must declare at least one level-05 field.");
+            var columns = group.Fields.Select(field => $"\"{field.Name}\" {field.SqlType}").ToList();
+            if (database.PrimaryKey is { } primaryKey)
+            {
+                Variable? key = group.Fields.FirstOrDefault(field => field.Name.Equals(primaryKey, StringComparison.OrdinalIgnoreCase));
+                if (key is null) throw new InvalidOperationException($"Database primary-key field '{primaryKey}' was not declared in COBOL record '{group.Name}'.");
+                columns[group.Fields.IndexOf(key)] += " PRIMARY KEY";
+            }
+            if (database.ForeignKeyField is { } foreignKey)
+            {
+                if (!group.Fields.Any(field => field.Name.Equals(foreignKey, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException($"Database foreign-key field '{foreignKey}' was not declared in COBOL record '{group.Name}'.");
+                columns.Add($"FOREIGN KEY(\"{foreignKey}\") REFERENCES \"{database.ReferencedTable}\"(\"{database.ReferencedColumn}\")");
+            }
+            return $"CREATE TABLE IF NOT EXISTS \"{database.TableName}\" ({string.Join(", ", columns)});";
         }
 
         private void TranslateStatement(string statement, int line)
@@ -175,8 +247,71 @@ public sealed class CobolLanguageCore : ILanguageCore
                     RequireCount(tokens, 1, line, "CONTINUE takes no operands.");
                     AppendLine(";");
                     break;
+                case "CALL": TranslateCall(tokens, line); break;
                 default: Fail($"Unsupported COBOL statement '{tokens[0].Text}'.", line, tokens[0].Column); break;
             }
+        }
+
+        private void TranslateCall(IReadOnlyList<Token> tokens, int line)
+        {
+            if (tokens.Count < 2 || tokens[1].Kind != TokenKind.String) Fail("CALL requires a quoted SQLite runtime name.", line, tokens[0].Column);
+            string name = tokens[1].Text.ToUpperInvariant();
+            var functions = new Dictionary<string, (string Api, string Parameters)>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["SQLITE-OPEN"] = ("rb_sqlite_open", "S"), ["SQLITE-EXEC"] = ("rb_sqlite_exec", "S"), ["SQLITE-QUERY"] = ("rb_sqlite_query", "S"),
+                ["SQLITE-CLOSE"] = ("rb_sqlite_close", ""), ["SQLITE-PREPARE"] = ("rb_sqlite_prepare", "S"),
+                ["SQLITE-BIND-INT"] = ("rb_sqlite_bind_int", "NNN"), ["SQLITE-BIND-DOUBLE"] = ("rb_sqlite_bind_double", "NND"),
+                ["SQLITE-BIND-TEXT"] = ("rb_sqlite_bind_text", "NNS"), ["SQLITE-STEP"] = ("rb_sqlite_step", "N"),
+                ["SQLITE-COLUMN-INT"] = ("rb_sqlite_column_int", "NN"), ["SQLITE-COLUMN-DOUBLE"] = ("rb_sqlite_column_double", "NN"),
+                ["SQLITE-COLUMN-TEXT"] = ("rb_sqlite_column_text_copy", "NNSN"), ["SQLITE-FINALIZE"] = ("rb_sqlite_finalize", "N"),
+                ["SQLITE-LAST-ERROR"] = ("rb_sqlite_last_error", ""), ["SQLITE-LAST-INSERT-ROWID"] = ("rb_sqlite_last_insert_rowid", "")
+            };
+            if (!functions.TryGetValue(name, out var function)) Fail($"Unknown SQLite runtime call '{tokens[1].Text}'.", line, tokens[1].Column);
+            int returningIndex = FindWord(tokens, "RETURNING", 2);
+            int usingIndex = FindWord(tokens, "USING", 2);
+            var arguments = new List<Token>();
+            if (usingIndex >= 0)
+            {
+                int end = returningIndex >= 0 ? returningIndex : tokens.Count;
+                for (int index = usingIndex + 1; index < end; index++) if (tokens[index].Text != ",") arguments.Add(tokens[index]);
+            }
+            if (arguments.Count != function.Parameters.Length) Fail($"{tokens[1].Text} expects {function.Parameters.Length} USING operand(s).", line, tokens[1].Column);
+            var emittedArguments = new List<string>(arguments.Count);
+            for (int index = 0; index < arguments.Count; index++)
+            {
+                Token argument = arguments[index];
+                char expected = function.Parameters[index];
+                if (expected == 'S')
+                {
+                    if (argument.Kind == TokenKind.String) emittedArguments.Add(EscapeCString(argument.Text));
+                    else if (argument.Kind == TokenKind.Word) emittedArguments.Add(RequireStringVariable(argument, line).CName);
+                    else Fail("This SQLite argument must be a quoted string or text data-name.", line, argument.Column);
+                }
+                else
+                {
+                    if (argument.Kind == TokenKind.Number) emittedArguments.Add(NormalizeNumber(argument.Text));
+                    else if (argument.Kind == TokenKind.Word) emittedArguments.Add(RequireNumericVariable(argument, line).CName);
+                    else Fail("This SQLite argument must be numeric.", line, argument.Column);
+                }
+            }
+            if (returningIndex >= 0 && (returningIndex != tokens.Count - 2 || tokens[^1].Kind != TokenKind.Word))
+                Fail("RETURNING must be followed by one numeric data-name.", line, tokens[returningIndex].Column);
+            Variable? returnTarget = returningIndex >= 0 ? RequireNumericVariable(tokens[^1], line) : null;
+            string call = $"{function.Api}({string.Join(", ", emittedArguments)})";
+            if (returnTarget is not null) AppendLine($"{returnTarget.CName} = {call};");
+            else AppendLine(call + ";");
+            if (name == "SQLITE-OPEN")
+                foreach (RecordGroup group in _recordGroups.Where(group => group.Database is not null))
+                    AppendLine(returnTarget is null
+                        ? $"if (rb_sqlite_last_error() == SQLITE_OK) rb_sqlite_exec({EscapeCString(CreateTableSql(group))});"
+                        : $"if ({returnTarget.CName} && rb_sqlite_exec({EscapeCString(CreateTableSql(group))}) != SQLITE_OK) {returnTarget.CName} = 0;");
+        }
+
+        private Variable RequireStringVariable(Token token, int line)
+        {
+            Variable variable = FindVariable(token, line);
+            if (!variable.IsString) Fail($"Data name '{token.Text}' is not text.", line, token.Column);
+            return variable;
         }
 
         private void TranslateDisplay(IReadOnlyList<Token> tokens, int line)

@@ -2,9 +2,7 @@
 
 This reference documents the SQLiteCore runtime as exposed to the C language core ('c'). Its language-specific names, signatures, generated C mappings, and example are listed below. Runtime helpers are included only when referenced by the program.
 
-SQLiteCore provides SQLite through the official C amalgamation when its C APIs are referenced. Set the official `sqlite3.c` path in Build Options. The build copies it into the project's `src` directory and compiles it into the executable; no SQLite shared library is required at runtime. Obtain the amalgamation from [sqlite.org](https://www.sqlite.org/download.html) and comply with the SQLite blessing/license terms included with the source distribution.
-
-SQLiteCore declares a dependency on ConsoleCore, which the build composer includes automatically. `rb_sqlite_query` writes column names and text-formatted row values to standard output, separated by tabs; it does not provide typed result callbacks or parameter binding. See [native-language examples](../../RuntimeCore/LanguageExamples.md#sqlitecore); SQLiteCore currently exposes its API to C source only, and the SQL pipeline language is independent of SQLite.
+SQLiteCore embeds the official amalgamation and supports open/close, raw SQL execution, tab-separated query output, prepared statements, bound integer/real/text parameters, typed result-column access, error status, and last-insert IDs. Use `rb_sqlite_prepare`, bind each parameter, call `rb_sqlite_step`, read columns, and `rb_sqlite_finalize`. Use `rb_sqlite_exec` for DDL/trusted SQL; do not concatenate untrusted data into SQL. See the [SQLiteCore manual](../Manual.md) for database-record directives, relations, and setup.
 
 ## API
 

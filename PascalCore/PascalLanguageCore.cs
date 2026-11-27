@@ -3,7 +3,8 @@ namespace PascalCore;
 public sealed class PascalLanguageCore : ILanguageCore
 {
     private static readonly string[] Words = [
-        "program", "const", "type", "record", "var", "begin", "end", "integer", "shortint", "smallint", "longint", "int64", "byte", "word", "cardinal", "longword", "qword", "uint64", "single", "real", "double", "extended", "boolean", "char", "string", "true", "false", "if", "then", "else", "for", "to", "downto", "do", "while", "repeat", "until", "write", "writeln", "read", "readln", "halt", "exit", "procedure", "function", "div", "mod", "and", "or", "not", "sin", "cos", "tan", "arctan", "arcsin", "arccos", "sqrt", "sqr", "power", "pow", "ln", "log", "exp", "abs", "floor", "ceil", "round", "trunc", "pi", "ParamCount", "ParamStr", "JsonLoad", "JsonGet", "JsonEncode", "JsonWrite", "DateTimeNow", "DateTimeFormat", "Sha1", "Sha256", "Base64Encode", "Base64Decode", "HexEncode", "HexDecode", "Crc32", "RandomSeed", "RandomUInt32", "RandomRange", "RandomReal", "Utf8Valid", "SysInfoOS", "SysInfoOSVersion", "SysInfoHostName", "SysInfoCpuCount", "SysInfoTotalMemory", "SysInfoAvailableMemory", "SysInfoNetworkCount", "SysInfoNetworkName", "SysInfoNetworkAddress", "SysInfoDiskCount", "SysInfoDiskRoot", "SysInfoDiskTotalBytes", "SysInfoDiskFreeBytes", "DiskRootCount", "DiskRoot", "DiskFindFirst", "DiskFindNext", "DiskFindName", "DiskFindAttributes", "DiskFindSize", "DiskFindClose", "NetOpen", "NetTimeout", "NetWrite", "NetRead", "NetClose", "NetError", "SerialPortCount", "SerialPort", "SerialOpen", "SerialTimeout", "SerialWrite", "SerialRead", "SerialClose", "SerialError", "EXIT_SUCCESS", "EXIT_FAILURE"
+        "program", "const", "type", "record", "var", "begin", "end", "integer", "shortint", "smallint", "longint", "int64", "byte", "word", "cardinal", "longword", "qword", "uint64", "single", "real", "double", "extended", "boolean", "char", "string", "true", "false", "if", "then", "else", "for", "to", "downto", "do", "while", "repeat", "until", "write", "writeln", "read", "readln", "halt", "exit", "procedure", "function", "div", "mod", "and", "or", "not", "sin", "cos", "tan", "arctan", "arcsin", "arccos", "sqrt", "sqr", "power", "pow", "ln", "log", "exp", "abs", "floor", "ceil", "round", "trunc", "pi", "ParamCount", "ParamStr", "JsonLoad", "JsonGet", "JsonEncode", "JsonWrite", "DateTimeNow", "DateTimeFormat", "Sha1", "Sha256", "Base64Encode", "Base64Decode", "HexEncode", "HexDecode", "Crc32", "RandomSeed", "RandomUInt32", "RandomRange", "RandomReal", "Utf8Valid", "SysInfoOS", "SysInfoOSVersion", "SysInfoHostName", "SysInfoCpuCount", "SysInfoTotalMemory", "SysInfoAvailableMemory", "SysInfoNetworkCount", "SysInfoNetworkName", "SysInfoNetworkAddress", "SysInfoDiskCount", "SysInfoDiskRoot", "SysInfoDiskTotalBytes", "SysInfoDiskFreeBytes", "DiskRootCount", "DiskRoot", "DiskFindFirst", "DiskFindNext", "DiskFindName", "DiskFindAttributes", "DiskFindSize", "DiskFindClose", "NetOpen", "NetTimeout", "NetWrite", "NetRead", "NetClose", "NetError", "SerialPortCount", "SerialPort", "SerialOpen", "SerialTimeout", "SerialWrite", "SerialRead", "SerialClose", "SerialError", "SqliteOpen", "SqliteExec", "SqliteQuery", "SqliteClose", "SqlitePrepare", "SqliteBindInt", "SqliteBindDouble", "SqliteBindText", "SqliteStep", "SqliteColumnInt", "SqliteColumnDouble", "SqliteColumnText", "SqliteFinalize", "SqliteLastError", "SqliteLastInsertRowId", "SQLITE_OK", "SQLITE_ROW", "SQLITE_DONE", "EXIT_SUCCESS", "EXIT_FAILURE"
+
 
     ];
     private static readonly SyntaxHighlightingRule[] Rules = [
@@ -35,11 +36,12 @@ public sealed class PascalLanguageCore : ILanguageCore
         return reader.ReadToEnd();
     }
 
-    private enum TokenKind { Identifier, Number, String, Symbol, End }
+    private enum TokenKind { Identifier, Number, String, Symbol, Directive, End }
     private readonly record struct Token(TokenKind Kind, string Text, int Line, int Column);
-    private readonly record struct Expression(string Code, bool IsString = false, bool IsRoutine = false);
+    private readonly record struct Expression(string Code, bool IsString = false, bool IsRoutine = false, string? RecordTypeName = null);
     private sealed record Variable(string Name, string Type, bool IsString, string? RecordTypeName = null);
-    private sealed record RecordType(string Name, IReadOnlyDictionary<string, Variable> Fields);
+    private sealed record DatabaseOptions(string TableName, string? PrimaryKey, string? ForeignKeyField, string? ReferencedTable, string? ReferencedColumn);
+    private sealed record RecordType(string SourceName, string Name, IReadOnlyDictionary<string, Variable> Fields, DatabaseOptions? Database);
     private sealed record Routine(string Name, bool IsProcedure, string ReturnType, IReadOnlyList<Variable> Parameters);
 
     private sealed class Translator
@@ -158,8 +160,14 @@ public sealed class PascalLanguageCore : ILanguageCore
         private void ParseTypes()
         {
             if (!MatchWord("type")) return;
-            while (Current.Kind == TokenKind.Identifier && !IsWord("var") && !IsWord("procedure") && !IsWord("function") && !IsWord("begin"))
+            DatabaseOptions? pendingDatabase = null;
+            while ((Current.Kind == TokenKind.Identifier && !IsWord("var") && !IsWord("procedure") && !IsWord("function") && !IsWord("begin")) || Current.Kind == TokenKind.Directive)
             {
+                if (Current.Kind == TokenKind.Directive)
+                {
+                    pendingDatabase = ParseDatabaseOptions(Advance());
+                    continue;
+                }
                 Token typeName = Advance();
                 if (_recordTypes.ContainsKey(typeName.Text)) Error($"Duplicate type '{typeName.Text}'.", typeName);
                 ConsumeSymbol("=", "Expected '=' in type declaration.");
@@ -184,9 +192,50 @@ public sealed class PascalLanguageCore : ILanguageCore
                 ConsumeWord("end", "Expected END to close the record type.");
                 ConsumeSymbol(";", "Expected ';' after record type declaration.");
                 string cType = "pascal_type_" + typeName.Text.ToLowerInvariant();
-                _recordTypes.Add(typeName.Text, new RecordType(cType, fields));
+                if (pendingDatabase is { PrimaryKey: not null } database && !fields.ContainsKey(database.PrimaryKey))
+                    Error($"Database primary-key field '{database.PrimaryKey}' is not declared in record '{typeName.Text}'.", typeName);
+                if (pendingDatabase is { ForeignKeyField: not null } relation && !fields.ContainsKey(relation.ForeignKeyField))
+                    Error($"Database foreign-key field '{relation.ForeignKeyField}' is not declared in record '{typeName.Text}'.", typeName);
+                _recordTypes.Add(typeName.Text, new RecordType(typeName.Text, cType, fields, pendingDatabase));
                 _typeDefinitions.Add($"typedef struct {{ {string.Join(" ", definitions)} }} {cType};");
+                pendingDatabase = null;
             }
+        }
+
+        private static DatabaseOptions ParseDatabaseOptions(Token directive)
+        {
+            Match options = Regex.Match(directive.Text,
+                @"^DATABASE\s+TABLE=(?<table>[A-Z_][A-Z0-9_]*)(?:\s+PRIMARYKEY=(?<pk>[A-Z][A-Z0-9_]*))?(?:\s+FOREIGNKEY=(?<fk>[A-Z][A-Z0-9_]*)\s+REFERENCES=(?<tableRef>[A-Z_][A-Z0-9_]*)\((?<columnRef>[A-Z][A-Z0-9_]*)\))?$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (!options.Success)
+                throw ErrorException("Use {$DATABASE TABLE=name [PRIMARYKEY=field] [FOREIGNKEY=field REFERENCES=table(column)]} immediately before a RECORD type.", directive);
+            string? Option(string name) => options.Groups[name].Success ? options.Groups[name].Value : null;
+            return new DatabaseOptions(options.Groups["table"].Value, Option("pk"), Option("fk"), Option("tableRef"), Option("columnRef"));
+        }
+
+        private static string CreateTableSql(RecordType record)
+        {
+            if (record.Database is not { } database) throw new InvalidOperationException("The record is not marked as a database table.");
+            var columns = record.Fields.Values.Select(field => $"\"{field.Name}\" {SqlType(field.Type)}").ToList();
+            if (database.PrimaryKey is { } primaryKey) columns.Add($"PRIMARY KEY(\"{primaryKey}\")");
+            if (database.ForeignKeyField is { } foreignKey)
+                columns.Add($"FOREIGN KEY(\"{foreignKey}\") REFERENCES \"{database.ReferencedTable}\"(\"{database.ReferencedColumn}\")");
+            return $"CREATE TABLE IF NOT EXISTS \"{database.TableName}\" ({string.Join(", ", columns)});";
+
+            static string SqlType(string type) => type switch
+            {
+                "string" or "char" => "TEXT",
+                "float" or "double" => "REAL",
+                _ => "INTEGER"
+            };
+        }
+
+        private string SqliteOpenExpression(string path)
+        {
+            string open = $"rb_sqlite_open({path})";
+            foreach (RecordType record in _recordTypes.Values.Where(record => record.Database is not null))
+                open = $"(({open}) && rb_sqlite_exec({CString(CreateTableSql(record))}) == SQLITE_OK)";
+            return open;
         }
 
         private string ParseType(Token typeToken)
@@ -687,6 +736,7 @@ public sealed class PascalLanguageCore : ILanguageCore
                 "NETWORK_TCP" => "1", "NETWORK_UDP" => "2",
                 "DISK_ATTRIBUTE_DIRECTORY" => "1", "DISK_ATTRIBUTE_HIDDEN" => "2", "DISK_ATTRIBUTE_READ_ONLY" => "4", "DISK_ATTRIBUTE_FILE" => "8",
                 "SERIAL_DEFAULT_BAUD" => "9600", "SERIAL_FAST_BAUD" => "115200",
+                "SQLITE_OK" => "SQLITE_OK", "SQLITE_ROW" => "SQLITE_ROW", "SQLITE_DONE" => "SQLITE_DONE",
                 _ => null
             };
 
@@ -776,6 +826,21 @@ public sealed class PascalLanguageCore : ILanguageCore
                 "serialread" when args.Count == 3 => new Expression($"rb_serial_read((int)({Arg(0)}), (int)({Arg(1)}), (int)({Arg(2)}))", true),
                 "serialclose" when args.Count == 1 => new Expression($"rb_serial_close((int)({Arg(0)}))"),
                 "serialerror" when args.Count == 0 => new Expression("rb_serial_last_error()"),
+                "sqliteopen" when args.Count == 1 => new Expression(SqliteOpenExpression(StringArg(0))),
+                "sqliteexec" when args.Count == 1 => new Expression($"rb_sqlite_exec({StringArg(0)})"),
+                "sqlitequery" when args.Count == 1 => new Expression($"rb_sqlite_query({StringArg(0)})"),
+                "sqliteclose" when args.Count == 0 => new Expression("rb_sqlite_close()"),
+                "sqliteprepare" when args.Count == 1 => new Expression($"rb_sqlite_prepare({StringArg(0)})"),
+                "sqlitebindint" when args.Count == 3 => new Expression($"rb_sqlite_bind_int((int)({Arg(0)}), (int)({Arg(1)}), (int64_t)({Arg(2)}))"),
+                "sqlitebinddouble" when args.Count == 3 => new Expression($"rb_sqlite_bind_double((int)({Arg(0)}), (int)({Arg(1)}), (double)({Arg(2)}))"),
+                "sqlitebindtext" when args.Count == 3 => new Expression($"rb_sqlite_bind_text((int)({Arg(0)}), (int)({Arg(1)}), {StringArg(2)})"),
+                "sqlitestep" when args.Count == 1 => new Expression($"rb_sqlite_step((int)({Arg(0)}))"),
+                "sqlitecolumnint" when args.Count == 2 => new Expression($"rb_sqlite_column_int((int)({Arg(0)}), (int)({Arg(1)}))"),
+                "sqlitecolumndouble" when args.Count == 2 => new Expression($"rb_sqlite_column_double((int)({Arg(0)}), (int)({Arg(1)}))"),
+                "sqlitecolumntext" when args.Count == 4 && args[2].IsString => new Expression($"rb_sqlite_column_text_copy((int)({Arg(0)}), (int)({Arg(1)}), {Arg(2)}, (int)({Arg(3)}))"),
+                "sqlitefinalize" when args.Count == 1 => new Expression($"rb_sqlite_finalize((int)({Arg(0)}))"),
+                "sqlitelasterror" when args.Count == 0 => new Expression("rb_sqlite_last_error()"),
+                "sqlitelastinsertrowid" when args.Count == 0 => new Expression("rb_sqlite_last_insert_rowid()"),
                 "eventinit" when args.Count == 0 => new Expression("rb_event_init()"),
                 "eventbind" when args.Count == 2 && args[1].IsRoutine => new Expression($"rb_event_bind((int)({Arg(0)}), {Arg(1)})"),
                 "eventbind" when args.Count == 2 => throw new LanguageSyntaxException(new LanguageDiagnostic("EventBind requires the name of a parameterless procedure as its second argument.", function.Line, function.Column)),
@@ -881,7 +946,15 @@ public sealed class PascalLanguageCore : ILanguageCore
                 char current = _source[index];
                 if (current is ' ' or '\t' or '\r') { index++; column++; continue; }
                 if (current == '\n') { index++; line++; column = 1; continue; }
-                if (current == '{') { SkipComment("}"); continue; }
+                if (current == '{')
+                {
+                    int directiveStart = index, directiveColumn = column, directiveLine = line;
+                    SkipComment("}");
+                    string content = _source[(directiveStart + 1)..(index - 1)].Trim();
+                    if (content.StartsWith("$DATABASE", StringComparison.OrdinalIgnoreCase))
+                        _tokens.Add(new Token(TokenKind.Directive, content[1..].Trim(), directiveLine, directiveColumn));
+                    continue;
+                }
                 if (current == '(' && PeekAt(index + 1) == '*') { index += 2; column += 2; SkipComment("*)"); continue; }
                 if (current == '/' && PeekAt(index + 1) == '/')
                 {

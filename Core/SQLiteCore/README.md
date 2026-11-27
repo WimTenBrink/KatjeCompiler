@@ -1,5 +1,5 @@
 # SQLiteCore
 
-SQLiteCore emits a C runtime that embeds the official SQLite amalgamation (`sqlite3.c`) and provides database open, SQL execution, tab-separated query output, and close helpers. Its stable runtime ID is `sqlite`; it automatically depends on ConsoleCore for query display.
+SQLiteCore emits a C runtime that embeds the official SQLite amalgamation (`sqlite3.c`) and provides database open/close, raw SQL execution, tab-separated query output, prepared statements, bound parameters, and typed column access. Its stable runtime ID is `sqlite`; it automatically depends on ConsoleCore for query display. C, Pascal, and COBOL have native bindings.
 
-When C source references SQLiteCore APIs, provide the official amalgamation source path in Build Options. KatjeCompiler copies that source beside generated C so it is compiled into the executable. See [Manual.md](Manual.md) for API details and limitations.
+Pascal `{$DATABASE ...}` directives and COBOL `*> $DATABASE ...` directives mark record/group types as tables. The compiler creates table schemas when the database opens, maps scalar fields to SQLite column types, and supports one simple foreign-key relation per marked record. Use prepared statements for CRUD operations and bind values instead of concatenating untrusted data into SQL. When C source references SQLiteCore APIs, provide the official amalgamation path in Build Options; KatjeCompiler copies that source beside generated C so it is compiled into the executable. See [Manual.md](Manual.md) and the language-specific references for details.

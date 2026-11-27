@@ -23,7 +23,7 @@ This guide shows the native syntax currently mapped by each language frontend to
 | SerialCore | BASIC, C, and Pascal; serial discovery and 8N1 text I/O |
 | JsonCore | BASIC, C, Pascal, PL/M, Modula-2, RATFOR |
 | MathCore | BASIC, C, Pascal, Modula-2 |
-| SQLiteCore | C API only; SQLCore compiles its own in-process pipeline and is not SQLite |
+| SQLiteCore | C, Pascal, and COBOL; prepared statements and bound parameters; database-record directives generate tables. SQLCore remains an independent in-process SQL pipeline, not SQLite |
 | Integer types | C, BASIC, Pascal, PL/M, Modula-2, RATFOR |
 | Floating-point types | C, BASIC, Pascal, PL/M, Modula-2, RATFOR |
 | Boolean values | C, BASIC, Pascal, PL/M, Modula-2, RATFOR |
