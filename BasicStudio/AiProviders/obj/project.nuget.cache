@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "dgSpecHash": "K9pz8TNee2s=",
+  "success": false,
+  "projectFilePath": "C:\\Projects\\KatjeCompiler\\BasicStudio\\AiProviders\\KatjeCompiler.AI.csproj",
+  "expectedPackageFiles": [],
+  "logs": [
+    {
+      "code": "NU1105",
+      "level": "Error",
+      "message": "Unable to find project information for 'C:\\Projects\\KatjeCompiler\\SharedLibraries\\Katje.Dependencies\\Katje.Dependencies.csproj'. If you are using Visual Studio, this may be because the project is unloaded or not part of the current solution so run a restore from the command-line. Otherwise, the project file may be invalid or missing targets required for restore.",
+      "projectPath": "C:\\Projects\\KatjeCompiler\\BasicStudio\\AiProviders\\KatjeCompiler.AI.csproj",
+      "filePath": "C:\\Projects\\KatjeCompiler\\BasicStudio\\AiProviders\\KatjeCompiler.AI.csproj",
+      "libraryId": "C:\\Projects\\KatjeCompiler\\SharedLibraries\\Katje.Dependencies\\Katje.Dependencies.csproj",
+      "targetGraphs": [
+        "net10.0"
+      ]
+    },
+    {
+      "code": "NU1105",
+      "level": "Error",
+      "message": "Unable to find project information for 'C:\\Projects\\KatjeCompiler\\SharedLibraries\\Desktop.Logging\\Desktop.Logging.csproj'. If you are using Visual Studio, this may be because the project is unloaded or not part of the current solution so run a restore from the command-line. Otherwise, the project file may be invalid or missing targets required for restore.",
+      "projectPath": "C:\\Projects\\KatjeCompiler\\BasicStudio\\AiProviders\\KatjeCompiler.AI.csproj",
+      "filePath": "C:\\Projects\\KatjeCompiler\\BasicStudio\\AiProviders\\KatjeCompiler.AI.csproj",
+      "libraryId": "C:\\Projects\\KatjeCompiler\\SharedLibraries\\Desktop.Logging\\Desktop.Logging.csproj",
+      "targetGraphs": [
+        "net10.0"
+      ]
+    }
+  ]
+}
