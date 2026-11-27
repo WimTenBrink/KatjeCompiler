@@ -199,9 +199,13 @@ public sealed class BasicInterpreter : IAsyncDisposable
                 JumpToLine(jump.TargetLine);
                 break;
             case GosubStatement call:
+                double targetValue = Evaluate(call.Target).AsNumber();
+                if (targetValue == 0) break;
+                if (!double.IsFinite(targetValue) || targetValue < 1 || targetValue > 65535 || targetValue != Math.Truncate(targetValue))
+                    throw RuntimeError("GOSUB target must be zero or a numbered line from 1 to 65535", statement);
                 if (_gosubStack.Count >= 256) throw RuntimeError("GOSUB nesting exceeds 256 calls", statement);
                 _gosubStack.Push(_programCounter + 1);
-                JumpToLine(call.TargetLine);
+                JumpToLine((int)targetValue);
                 break;
             case ReturnStatement:
                 if (_gosubStack.Count == 0) throw RuntimeError("RETURN without a matching GOSUB", statement);

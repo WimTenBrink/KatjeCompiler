@@ -6,6 +6,7 @@ public sealed class CompiledProgramTerminalDocument : Form
     private readonly Func<CancellationToken, Task<ProcessStartInfo>> _startInfoFactory;
     private readonly Action<Exception, string> _report;
     private readonly string _taskName;
+    private IDisposable? _runReservation;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly Channel<string> _input = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
@@ -36,17 +37,19 @@ public sealed class CompiledProgramTerminalDocument : Form
     private bool _finished;
 
     public CompiledProgramTerminalDocument(string title, string taskName, AiTaskQueueService tasks,
-        Func<CancellationToken, Task<ProcessStartInfo>> startInfoFactory, Action<Exception, string> report)
+        Func<CancellationToken, Task<ProcessStartInfo>> startInfoFactory, Action<Exception, string> report, IDisposable runReservation)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentException.ThrowIfNullOrWhiteSpace(taskName);
         ArgumentNullException.ThrowIfNull(tasks);
         ArgumentNullException.ThrowIfNull(startInfoFactory);
         ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(runReservation);
         _tasks = tasks;
         _taskName = taskName;
         _startInfoFactory = startInfoFactory;
         _report = report;
+        _runReservation = runReservation;
         Text = $"Terminal — {title}";
         Width = 900;
         Height = 560;
@@ -77,6 +80,7 @@ public sealed class CompiledProgramTerminalDocument : Form
         };
         FormClosed += (_, _) =>
         {
+            ReleaseRunReservation();
             _lifetime.Dispose();
             _stop.Dispose();
         };
@@ -152,7 +156,13 @@ public sealed class CompiledProgramTerminalDocument : Form
             MarkFinished(null, stopped: false);
             _report(exception, _taskName);
         }
+        finally
+        {
+            ReleaseRunReservation();
+        }
     }
+
+    private void ReleaseRunReservation() => Interlocked.Exchange(ref _runReservation, null)?.Dispose();
 
     private async Task PumpOutputAsync(StreamReader reader, CancellationToken cancellationToken)
     {

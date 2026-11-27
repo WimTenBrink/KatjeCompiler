@@ -34,6 +34,7 @@
     <ProjectReference Include="..\Core\DateTimeCore\DateTimeCore.csproj" />
     <ProjectReference Include="..\Core\FileCore\FileCore.csproj" />
     <ProjectReference Include="..\Core\GraphicsCore\GraphicsCore.csproj" />
+    <ProjectReference Include="..\Core\ChartCore\ChartCore.csproj" />
     <ProjectReference Include="..\Core\JsonCore\JsonCore.csproj" />
     <ProjectReference Include="..\Core\MathCore\MathCore.csproj" />
     <ProjectReference Include="..\Core\SQLiteCore\SQLiteCore.csproj" />
@@ -43,5 +44,12 @@
     <ProjectReference Include="..\Core\Runtime\StringsCore\StringsCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\RegexCore\RegexCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\RandomCore\RandomCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\EventCore\EventCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\KeyboardCore\KeyboardCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\MouseCore\MouseCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\SysInfoCore\SysInfoCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\DiskCore\DiskCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\NetworkCore\NetworkCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\SerialCore\SerialCore.csproj" />
   </ItemGroup>
 </Project>

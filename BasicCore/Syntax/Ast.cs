@@ -25,7 +25,11 @@ public sealed record PrintItem(BasicExpression Expression, PrintSeparator Separa
 public enum PrintSeparator { None, Semicolon, Comma }
 public sealed record IfStatement(BasicExpression Condition, BasicStatement Then, BasicStatement? Else, int SourceLine) : BasicStatement(SourceLine);
 public sealed record GotoStatement(int TargetLine, int SourceLine) : BasicStatement(SourceLine);
-public sealed record GosubStatement(int TargetLine, int SourceLine) : BasicStatement(SourceLine);
+public sealed record GosubStatement(BasicExpression Target, int SourceLine) : BasicStatement(SourceLine)
+{
+    public int? TargetLine => Target is NumberExpression number && number.Value == Math.Truncate(number.Value) && number.Value is >= 1 and <= 65535
+        ? (int)number.Value : null;
+}
 public sealed record ReturnStatement(int SourceLine) : BasicStatement(SourceLine);
 public sealed record ForStatement(string Name, BasicExpression Start, BasicExpression End, BasicExpression Step, int SourceLine) : BasicStatement(SourceLine);
 public sealed record NextStatement(string? Name, int SourceLine) : BasicStatement(SourceLine);

@@ -495,6 +495,7 @@ public sealed class SourceCodeDocument : Form
         string? sourcePath = _sourcePath;
         if (string.IsNullOrWhiteSpace(sourcePath)) { SetStatus("Save and compile a named project first."); return; }
         if (MdiParent is not MdiMainForm main) { SetStatus("The interactive terminal requires the main workspace."); return; }
+        if (main.IsProjectRunActive(sourcePath)) return;
         if (!await SaveToPathAsync(sourcePath)) return;
         sourcePath = _sourcePath;
         if (string.IsNullOrWhiteSpace(sourcePath)) return;
@@ -538,26 +539,35 @@ public sealed class SourceCodeDocument : Form
             SetStatus("Source changed while checking or compiling; save and run again.");
             return;
         }
-        main.OpenCompiledProgramTerminal($"{LanguageName}: {name}", $"Run compiled {LanguageName} project", async cancellationToken =>
+        IDisposable? runReservation = main.TryReserveProjectRun(sourcePath, running => SetStatus(running ? "Running" : "Program finished."));
+        if (runReservation is null) return;
+        try
         {
-            BasicCompilerSettings settings = await _settings.LoadAsync(cancellationToken).ConfigureAwait(false);
-            KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, name, cancellationToken).ConfigureAwait(false);
-            bool useWsl = project.TargetPlatform == "Linux";
-            if (useWsl && string.IsNullOrWhiteSpace(settings.WslDistribution))
-                throw new InvalidOperationException("This project targets Linux, but no WSL distribution is selected. Choose one in Compiler & Language Settings.");
-            string directory = _workspace.GetProjectDirectory(settings, name);
-            string executable = Path.Combine(directory, "bin", project.TargetPlatform, name + (useWsl ? "" : ".exe"));
-            if (!File.Exists(executable))
+            main.OpenCompiledProgramTerminal($"{LanguageName}: {name}", $"Run compiled {LanguageName} project", async cancellationToken =>
             {
-                string legacyExecutable = Path.Combine(directory, "bin", name + (useWsl ? "" : ".exe"));
-                if (File.Exists(legacyExecutable)) executable = legacyExecutable;
-                else throw new FileNotFoundException("Compile the project first; its executable was not found.", executable);
+                BasicCompilerSettings settings = await _settings.LoadAsync(cancellationToken).ConfigureAwait(false);
+                KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, name, cancellationToken).ConfigureAwait(false);
+                bool useWsl = project.TargetPlatform == "Linux";
+                if (useWsl && string.IsNullOrWhiteSpace(settings.WslDistribution))
+                    throw new InvalidOperationException("This project targets Linux, but no WSL distribution is selected. Choose one in Compiler & Language Settings.");
+                string directory = _workspace.GetProjectDirectory(settings, name);
+                string executable = Path.Combine(directory, "bin", project.TargetPlatform, name + (useWsl ? "" : ".exe"));
+                if (!File.Exists(executable))
+                {
+                    string legacyExecutable = Path.Combine(directory, "bin", name + (useWsl ? "" : ".exe"));
+                    if (File.Exists(legacyExecutable)) executable = legacyExecutable;
+                    else throw new FileNotFoundException("Compile the project first; its executable was not found.", executable);
+                }
+                return useWsl
+                    ? WslDistributionService.CreateStartInfo(settings.WslDistribution, executable, [], Path.GetDirectoryName(executable))
+                    : new ProcessStartInfo(executable) { WorkingDirectory = Path.GetDirectoryName(executable)! };
+            }, _report, runReservation);
+            runReservation = null;
             }
-            return useWsl
-                ? WslDistributionService.CreateStartInfo(settings.WslDistribution, executable, [], Path.GetDirectoryName(executable))
-                : new ProcessStartInfo(executable) { WorkingDirectory = Path.GetDirectoryName(executable)! };
-        }, _report);
-        SetStatus("Interactive terminal opened.");
+            finally
+            {
+                runReservation?.Dispose();
+            }
     }
 
     private void ApplySyntaxHighlighting() => LanguageEditorStyling.Apply(_editor, _languageCore, _extension != ".c");

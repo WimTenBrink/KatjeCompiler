@@ -2,7 +2,7 @@
 
 This reference documents the GraphicsCore runtime as exposed to the BASIC language core ('basic'). Its language-specific names, signatures, generated C mappings, and example are listed below. Runtime helpers are included only when referenced by the program.
 
-GraphicsCore emits a C runtime backed by SDL2 when a supported language's program references its graphics functions. Install SDL2 development headers and libraries for the build target and configure the SDL2 include/library directories in **Compiler & Language Settings**. Linux/WSL targets need SDL2 development packages inside the selected WSL distribution. Graphics builds require Clang; the Visual Studio C compiler fallback does not support this runtime. A display server must be available when running the executable. See [native-language examples](../../RuntimeCore/LanguageExamples.md#graphicscore); the current GraphicsCore binding is C-only.
+GraphicsCore emits an SDL2-backed C runtime when a BASIC program references its graphics functions. Install SDL2 development headers and libraries for the build target and configure the SDL2 include/library directories in **Compiler & Language Settings**. The window is fixed-size. GraphicsCore coordinates start at the lower-left and positive Y points up; `GRAPHICSORIGIN(x,y)` moves the logical zero point. BASIC's legacy drawing statements keep their own compatibility framebuffer.
 
 ## API
 

@@ -4,7 +4,9 @@ public static class ProjectRuntimeCoreCatalog
 {
     public static IReadOnlyList<IRuntimeCore> CreateCores() =>
     [
-        new MathRuntimeCore(), new ConsoleRuntimeCore(), new GraphicsRuntimeCore(),
+        new MathRuntimeCore(), new ConsoleRuntimeCore(), new GraphicsRuntimeCore(), new ChartRuntimeCore(),
+        new EventRuntimeCore(), new KeyboardRuntimeCore(), new MouseRuntimeCore(),
+        new SysInfoRuntimeCore(), new DiskRuntimeCore(), new NetworkRuntimeCore(), new SerialRuntimeCore(),
         new SqliteRuntimeCore(), new FileRuntimeCore(), new ArgumentsRuntimeCore(),
         new CsvRuntimeCore(), new JsonRuntimeCore(), new DateTimeRuntimeCore(),
         new CryptoRuntimeCore(), new IntegersRuntimeCore(), new FloatingPointRuntimeCore(),

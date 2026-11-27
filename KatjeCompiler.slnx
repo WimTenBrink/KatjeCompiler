@@ -6,11 +6,9 @@
     <File Path="github_copilot.md" />
     <File Path=".github/instructions/applications.instructions.md" />
     <File Path="Publish-KatjeCompiler.ps1" />
-    <File Path="KatjeCompiler/README.md" />
     <File Path="KatjeCompiler/Manual.md" />
     <File Path="KatjeCompiler/BASIC_SPEC.md" />
     <File Path="KatjeCompiler/KatjeCompiler.md" />
-    <File Path="Core/RuntimeCore/README.md" />
     <File Path="Core/LanguageCoreIdeas.md" />
   </Folder>
   <Folder Name="/Application/">
@@ -19,6 +17,7 @@
   <Folder Name="/Compiler/">
     <Project Path="CompilerCore/CompilerCore.csproj" />
   </Folder>
+  <Folder Name="/Core/" />
   <Folder Name="/Core/Language/">
     <Project Path="Algol60Core/Algol60Core.csproj" />
     <Project Path="AwkCore/AwkCore.csproj" />
@@ -30,6 +29,7 @@
     <Project Path="ForthCore/ForthCore.csproj" />
     <Project Path="Fortran77Core/Fortran77Core.csproj" />
     <Project Path="JavaScriptCore/JavaScriptCore.csproj" />
+    <Project Path="LanguageCore/LanguageCore.csproj" />
     <Project Path="LispCore/LispCore.csproj" />
     <Project Path="LuaCore/LuaCore.csproj" />
     <Project Path="Modula2Core/Modula2Core.csproj" />
@@ -39,10 +39,10 @@
     <Project Path="RexxCore/RexxCore.csproj" />
     <Project Path="SqlCore/SqlCore.csproj" />
     <Project Path="TclCore/TclCore.csproj" />
-    <Project Path="LanguageCore/LanguageCore.csproj" />
   </Folder>
   <Folder Name="/Core/Runtime/">
     <Project Path="Core/ArgumentsCore/ArgumentsCore.csproj" />
+    <Project Path="Core/ChartCore/ChartCore.csproj" />
     <Project Path="Core/ConsoleCore/ConsoleCore.csproj" />
     <Project Path="Core/CryptoCore/CryptoCore.csproj" />
     <Project Path="Core/CsvCore/CsvCore.csproj" />
@@ -51,13 +51,20 @@
     <Project Path="Core/GraphicsCore/GraphicsCore.csproj" />
     <Project Path="Core/JsonCore/JsonCore.csproj" />
     <Project Path="Core/MathCore/MathCore.csproj" />
-    <Project Path="Core/SQLiteCore/SQLiteCore.csproj" />
-    <Project Path="Core/Runtime/IntegersCore/IntegersCore.csproj" />
-    <Project Path="Core/Runtime/FloatingPointCore/FloatingPointCore.csproj" />
     <Project Path="Core/Runtime/BooleansCore/BooleansCore.csproj" />
-    <Project Path="Core/Runtime/StringsCore/StringsCore.csproj" />
-    <Project Path="Core/Runtime/RegexCore/RegexCore.csproj" />
+    <Project Path="Core/Runtime/FloatingPointCore/FloatingPointCore.csproj" />
+    <Project Path="Core/Runtime/IntegersCore/IntegersCore.csproj" />
     <Project Path="Core/Runtime/RandomCore/RandomCore.csproj" />
+    <Project Path="Core/Runtime/RegexCore/RegexCore.csproj" />
+    <Project Path="Core/Runtime/StringsCore/StringsCore.csproj" />
     <Project Path="Core/RuntimeCore/RuntimeCore.csproj" />
+    <Project Path="Core/SQLiteCore/SQLiteCore.csproj" />
+    <Project Path="Core/Runtime/DiskCore/DiskCore.csproj" />
+    <Project Path="Core/Runtime/EventCore/EventCore.csproj" />
+    <Project Path="Core/Runtime/KeyboardCore/KeyboardCore.csproj" />
+    <Project Path="Core/Runtime/MouseCore/MouseCore.csproj" />
+    <Project Path="Core/Runtime/NetworkCore/NetworkCore.csproj" />
+    <Project Path="Core/Runtime/SerialCore/SerialCore.csproj" />
+    <Project Path="Core/Runtime/SysInfoCore/SysInfoCore.csproj" />
   </Folder>
 </Solution>

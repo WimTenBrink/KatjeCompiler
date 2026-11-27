@@ -12,7 +12,15 @@ This guide shows the native syntax currently mapped by each language frontend to
 | CsvCore | C API; SQL's STREAM/query syntax is a separate SQL pipeline implementation |
 | DateTimeCore | BASIC, C, Pascal, PL/M (current-time only), Modula-2, RATFOR |
 | FileCore | C API; SQL STREAM may read a named input file |
-| GraphicsCore | C API only; BASIC's graphics commands use its compatibility runtime |
+| GraphicsCore | BASIC, C, and Pascal native bindings; BASIC's existing drawing statements use its compatibility framebuffer |
+| ChartCore | BASIC, C, and Pascal |
+| EventCore | BASIC numbered `GOSUB` handlers, C callbacks, and Pascal parameterless procedures |
+| KeyboardCore | BASIC, C, and Pascal |
+| MouseCore | BASIC, C, and Pascal; positions follow the GraphicsCore origin |
+| SysInfoCore | BASIC, C, and Pascal; read-only system, IPv4 interface, and disk-root information |
+| DiskCore | BASIC, C, and Pascal; root enumeration and handle-based wildcard/attribute searches |
+| NetworkCore | BASIC, C, and Pascal; TCP/UDP client sockets and bounded I/O |
+| SerialCore | BASIC, C, and Pascal; serial discovery and 8N1 text I/O |
 | JsonCore | BASIC, C, Pascal, PL/M, Modula-2, RATFOR |
 | MathCore | BASIC, C, Pascal, Modula-2 |
 | SQLiteCore | C API only; SQLCore compiles its own in-process pipeline and is not SQLite |
@@ -25,7 +33,7 @@ This guide shows the native syntax currently mapped by each language frontend to
 | Lua procedural subset | C standard library output; no shared runtime bindings |
 | Rexx procedural subset | C standard library output; no shared runtime bindings |
 
-Lua and Rexx currently generate standard-library C output and have no native shared runtime-core bindings. AWK and Lisp output, Forth output, and BASIC console/file/graphics behavior use language-specific generated code rather than the shared ConsoleCore/FileCore/GraphicsCore APIs. Runtime manuals are offered only for cores that provide a binding for the selected source language.
+Lua and Rexx currently generate standard-library C output and have no native shared runtime-core bindings. AWK and Lisp output, Forth output, and BASIC console/file/graphics statements use language-specific generated code rather than the corresponding shared cores. Runtime manuals are offered only for cores that provide a binding for the selected source language.
 
 ## Integer, floating-point, boolean, string, and regex cores
 
@@ -269,7 +277,7 @@ BASIC's `OPEN`/`CLOSE` and file-print statements use its compatibility runtime, 
 
 ## GraphicsCore
 
-GraphicsCore currently exposes its drawing API to C source. The call sequence is initialize, draw, present, wait for window close, then release resources.
+GraphicsCore exposes bottom-left-coordinate drawing APIs to BASIC, C, and Pascal. Positive X points right and positive Y points up; `GRAPHICSORIGIN`/`GraphicsSetOrigin`/`rb_graphics_set_origin` move the logical zero point. SDL windows are not resizable, and `rb_graphics_save_png` writes an 8-bit indexed PNG.
 
 ```c
 if (rb_graphics_init()) {
@@ -281,7 +289,11 @@ if (rb_graphics_init()) {
 }
 ```
 
-BASIC graphics commands are a separate compatibility implementation and do not map to GraphicsCore.
+BASIC's existing drawing statements retain their compatibility framebuffer; `GRAPHICSORIGIN(x,y)` updates both it and GraphicsCore.
+
+## ChartCore
+
+ChartCore is available to BASIC, C, and Pascal. Set X/Y ranges and interval counts, select `line`, `bar`, or `column`, add palette-colored named series and X/Y values, then draw. The chart initializes GraphicsCore if needed, draws labeled axes and a legend, and can save the indexed framebuffer as an 8-bit PNG. The ChartCore project references only RuntimeCore; generated C composes with GraphicsCore's symbols without a declared core dependency.
 
 ## JsonCore
 

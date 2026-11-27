@@ -4,7 +4,7 @@ This companion reference gives an example for every language registered by Katje
 
 ## BASIC (`.bas`)
 
-BASIC exposes argument, JSON, date/time, MathCore, and string-oriented CryptoCore functions. Console, graphics, and file statements remain in its compatibility runtime.
+BASIC exposes argument, JSON, date/time, MathCore, system information, disk, network, serial, and string-oriented CryptoCore functions. Console, graphics, and file statements remain in its compatibility runtime.
 
 ```basic
 PRINT "SHA-256: "; SHA256$("hello")
@@ -15,7 +15,7 @@ PRINT "Date: "; DATEFORMAT$(DATETIME(), "%Y-%m-%d", 1)
 
 ## C (`.c`)
 
-C can call runtime APIs directly. This example uses CsvCore and ConsoleCore; both are included automatically when their APIs are used.
+C can call runtime APIs directly. This example uses CsvCore and ConsoleCore; both are included automatically when their APIs are used. SysInfoCore, DiskCore, NetworkCore, and SerialCore also expose C APIs.
 
 ```c
 char record[] = "Ada,42";
@@ -31,7 +31,7 @@ if (count == 2) {
 
 ## Classic Pascal (`.pas`)
 
-Pascal exposes MathCore and string-oriented argument, JSON, date/time, and CryptoCore functions.
+Pascal exposes MathCore, system information, disk, network, serial, and string-oriented argument, JSON, date/time, and CryptoCore functions.
 
 ```pascal
 program RuntimeExample;

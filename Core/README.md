@@ -6,7 +6,15 @@ Core libraries are runtime code generators, separate from language translators. 
 |---|---|---|
 | `MathCore` | Trigonometry, square root, powers, logs, rounding, min/max, hypot, angle conversion | C math library |
 | `ConsoleCore` | Text/number output, newline, token/line and numeric input | C standard library |
-| `GraphicsCore` | Runtime screen mode, pixels, lines, BMP image draw, present and event loop | SDL2 |
+| `GraphicsCore` | Fixed-size screen, bottom-left coordinates, palette, origin, pixels, lines, BMP, and 8-bit PNG | SDL2 |
+| `ChartCore` | Line, bar, and column charts with axes, ticks, legends, and PNG export | GraphicsCore at generated-C symbol level; no project dependency |
+| `EventCore` | SDL system, window, keyboard, and mouse events with polling, waiting, and callbacks | GraphicsCore at generated-C symbol level; SDL2; no project dependency |
+| `KeyboardCore` | Key state, indefinite key wait, and text input | EventCore at generated-C symbol level; SDL2; no project dependency |
+| `MouseCore` | Bottom-left mouse position, button state, cursor visibility, and pointer positioning | EventCore at generated-C symbol level; SDL2; no project dependency |
+| `SysInfoCore` | OS/version, host, CPU, memory, IPv4 interface, and disk-root information | Windows/Linux system APIs |
+| `DiskCore` | Disk roots and handle-based wildcard file/folder searches with attribute filters | Windows/Linux filesystem APIs |
+| `NetworkCore` | TCP/UDP client communication with socket timeouts and error reporting | Windows Winsock / Linux sockets |
+| `SerialCore` | Serial-port discovery, baud configuration, and bounded text read/write | Windows serial API / Linux termios |
 | `SQLiteCore` | Open, execute SQL, query rows, close | Official `sqlite3.c` amalgamation supplied by the user |
 | `FileCore` | Channel open/close, line read, text write, EOF | C standard library |
 | `ArgumentsCore` | Argument count/access, flag and option lookup, environment values, generated-entry initialization | C standard library |
@@ -36,7 +44,6 @@ Runtime-specific language bindings record native member names, signatures, gener
 | `ImageCore` | libpng, libjpeg-turbo, or stb libraries | Decoding/encoding formats, pixel ownership, bounds, and memory limits |
 | `AudioCore` | SDL_mixer, SDL audio, or libsndfile | Device availability, formats, channel limits, cancellation, and playback ownership |
 | `XmlCore` | libxml2 or expat | Secure parser settings, entity expansion limits, and namespace behavior |
-| `NetworkCore` | libcurl, plus a TLS library | HTTPS, DNS, proxy, timeout, cancellation, redirects, and credential handling |
 | `ProcessCore` | POSIX or Windows process APIs | Launch, stdin/stdout redirection, environment, exit status, and cancellation |
 | `ThreadingCore` | pthreads, Windows APIs, or C11 primitives | Thread ownership, joins, atomics, mutexes, cancellation, and queue bounds |
 | `UuidCore` | libuuid or platform APIs | UUID versions, secure randomness, parsing, and formatting |

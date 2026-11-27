@@ -123,6 +123,7 @@ public sealed class SingleFileCEmitter
         }
         Line("static int __gosub_stack[256];");
         Line("static int __gosub_sp = 0;");
+        Line("static int __origin_x = 0, __origin_y = 0;");
         if (_usesFileIo) Line("static FILE *__file[17] = {0};");
         Line("static int __ink = 15;");
         Line("static int __paper = 0;");
@@ -157,6 +158,7 @@ public sealed class SingleFileCEmitter
         Line("static int __index(double value, size_t maximum) { long long i = (long long)value; if (i < 0 || (size_t)i > maximum) { fprintf(stderr, \"BASIC array index out of bounds: %lld\\n\", i); exit(2); } return (int)i; }");
         Line("static size_t __dimension(double value) { long long n = (long long)value; if (n < 0 || n > 10000) { fprintf(stderr, \"BASIC DIM bound is outside 0..10000\\n\"); exit(2); } return (size_t)n; }");
         Line("static int __channel(double value) { int n = (int)value; if (n < 1 || n > 16) { fprintf(stderr, \"BASIC file channel must be #1..#16\\n\"); exit(2); } return n; }");
+        Line("static int __basic_set_origin(int x, int y) { __origin_x=x; __origin_y=y; return 1; }");
         if (_usesDataRead)
         {
             Line("static BasicDatum __read_data(void) { if (__data_pointer >= __data_count) { fprintf(stderr, \"READ exhausted DATA\\n\"); exit(2); } return __data_pool[__data_pointer++]; }");
@@ -196,12 +198,12 @@ public sealed class SingleFileCEmitter
         Line("__texture=SDL_CreateTexture(__renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,BASIC_WIDTH,BASIC_HEIGHT); if(!__texture){fprintf(stderr,\"SDL texture failed: %s\\n\",SDL_GetError());exit(2);}");
         Line("__palette_init(); __graphics_open=1;");
         _indent--; Line("}");
-        Line("static void __pset(int x,int y,int c){__last_x=x;__last_y=y;if(x>=0&&x<BASIC_WIDTH&&y>=0&&y<BASIC_HEIGHT)__pixels[y*BASIC_WIDTH+x]=(uint8_t)c;}");
-        Line("static int __point(int x,int y){return x>=0&&x<BASIC_WIDTH&&y>=0&&y<BASIC_HEIGHT?__pixels[y*BASIC_WIDTH+x]:0;}");
+        Line("static void __pset(int x,int y,int c){__last_x=x;__last_y=y;int sx=x+__origin_x,sy=BASIC_HEIGHT-1-(y+__origin_y);if(sx>=0&&sx<BASIC_WIDTH&&sy>=0&&sy<BASIC_HEIGHT)__pixels[sy*BASIC_WIDTH+sx]=(uint8_t)c;}");
+        Line("static int __point(int x,int y){int sx=x+__origin_x,sy=BASIC_HEIGHT-1-(y+__origin_y);return sx>=0&&sx<BASIC_WIDTH&&sy>=0&&sy<BASIC_HEIGHT?__pixels[sy*BASIC_WIDTH+sx]:0;}");
         Line("static void __line(int x1,int y1,int x2,int y2,int c){int dx=abs(x2-x1),sx=x1<x2?1:-1,dy=-abs(y2-y1),sy=y1<y2?1:-1,e=dx+dy;for(;;){__pset(x1,y1,c);if(x1==x2&&y1==y2)break;int d=2*e;if(d>=dy){e+=dy;x1+=sx;}if(d<=dx){e+=dx;y1+=sy;}}__last_x=x2;__last_y=y2;}");
         Line("static void __box(int x1,int y1,int x2,int y2,int c,int fill){int l=x1<x2?x1:x2,r=x1>x2?x1:x2,t=y1<y2?y1:y2,b=y1>y2?y1:y2;if(fill){for(int y=t;y<=b;y++)for(int x=l;x<=r;x++)__pset(x,y,c);}else{__line(l,t,r,t,c);__line(r,t,r,b,c);__line(r,b,l,b,c);__line(l,b,l,t,c);}}");
         Line("static void __circle(int cx,int cy,int r,int c,int fill){if(r<0)return;if(fill){for(int y=-r;y<=r;y++){int x=(int)sqrt((double)r*r-(double)y*y);__line(cx-x,cy+y,cx+x,cy+y,c);}return;}int x=r,y=0,d=1-r;while(x>=y){__pset(cx+x,cy+y,c);__pset(cx+y,cy+x,c);__pset(cx-y,cy+x,c);__pset(cx-x,cy+y,c);__pset(cx-x,cy-y,c);__pset(cx-y,cy-x,c);__pset(cx+y,cy-x,c);__pset(cx+x,cy-y,c);y++;if(d<0)d+=2*y+1;else{x--;d+=2*(y-x)+1;}}}");
-        Line("static void __draw_char(int col,int row,unsigned char ch){if(col<0||col>=80||row<0||row>=60)return;for(int y=0;y<8;y++)for(int x=0;x<8;x++)__pset(col*8+x,row*8+y,(__font[ch&127][y]&(1u<<(7-x)))?__ink:__paper);}");
+        Line("static void __draw_char(int col,int row,unsigned char ch){if(col<0||col>=80||row<0||row>=60)return;for(int y=0;y<8;y++)for(int x=0;x<8;x++)__pset(col*8+x,BASIC_HEIGHT-1-(row*8+y),(__font[ch&127][y]&(1u<<(7-x)))?__ink:__paper);}");
         Line("static void __graphics_wait(void){while(__graphics_open){SDL_Event e;while(SDL_PollEvent(&e))if(e.type==SDL_QUIT)__graphics_open=0;SDL_Delay(16);}}");
         Line("static void __shutdown_graphics(void){if(__texture)SDL_DestroyTexture(__texture);if(__renderer)SDL_DestroyRenderer(__renderer);if(__window)SDL_DestroyWindow(__window);SDL_Quit();}");
         Line();
@@ -305,9 +307,15 @@ public sealed class SingleFileCEmitter
                 break;
             case GosubStatement call:
                 int callId = _gosubIds[call];
+                Line($"{{ int __gosub_target = (int)({Expression(call.Target)}); if (__gosub_target > 0) {{"); _indent++;
                 Line("if (__gosub_sp >= 256) { fprintf(stderr, \"GOSUB stack overflow\\n\"); return 2; }");
-                Line($"__gosub_stack[__gosub_sp++] = {callId}; goto L_{call.TargetLine};");
-                Line($"__ret_{callId}: ;");
+                Line($"__gosub_stack[__gosub_sp++] = {callId}; switch (__gosub_target) {{"); _indent++;
+                foreach (int targetLine in _program.Lines.Where(item => item.Number.HasValue).Select(item => item.Number!.Value))
+                    Line($"case {targetLine}: goto L_{targetLine};");
+                Line("default: fprintf(stderr, \"Invalid GOSUB line: %d\\n\", __gosub_target); return 2;");
+                _indent--; Line("}");
+                _indent--; Line("}");
+                Line($"__ret_{callId}: ; }}");
                 break;
             case ReturnStatement:
                 Line("if (__gosub_sp <= 0) { fprintf(stderr, \"RETURN without GOSUB\\n\"); return 2; }");
@@ -463,13 +471,26 @@ public sealed class SingleFileCEmitter
     {
         NumberExpression number => CNumber(number.Value),
         StringExpression text => CString(text.Value),
-        VariableExpression variable => variable.Name.ToUpperInvariant() switch { "TIMER" => "__timer()", "INKEY$" => "\"\"", _ => CName(variable.Name) },
+        VariableExpression variable => BasicConstant(variable.Name) ?? variable.Name.ToUpperInvariant() switch { "TIMER" => "__timer()", "INKEY$" => "\"\"", _ => CName(variable.Name) },
         ArrayExpression array => ArrayElement(array.Name, array.Indices),
         StringSliceExpression slice => $"__slice({CName(slice.Name)}, (int)({Expression(slice.Start)}), (int)({Expression(slice.End)}))",
         UnaryExpression unary => unary.Operator == "NOT" ? $"(~(long long)({Expression(unary.Operand)}))" : $"({unary.Operator}({Expression(unary.Operand)}))",
         BinaryExpression binary => Binary(binary),
         CallExpression call => Call(call),
         _ => throw new NotSupportedException($"C expression emission is not implemented for {expression.GetType().Name}.")
+    };
+
+    private static string? BasicConstant(string name) => name.ToUpperInvariant() switch
+    {
+        "EVENT_SYSTEM_QUIT" => "1", "EVENT_SYSTEM_WINDOW_CLOSE" => "2", "EVENT_SYSTEM_FOCUS_GAINED" => "3", "EVENT_SYSTEM_FOCUS_LOST" => "4", "EVENT_SYSTEM_RESIZED" => "5",
+        "EVENT_KEY_PRESSED" => "100", "EVENT_KEY_RELEASED" => "101", "EVENT_TEXT_INPUT" => "102", "EVENT_MOUSE_MOVED" => "200", "EVENT_MOUSE_BUTTON_PRESSED" => "201", "EVENT_MOUSE_BUTTON_RELEASED" => "202", "EVENT_MOUSE_WHEEL" => "203",
+        "KEYBOARD_KEY_BACKSPACE" => "8", "KEYBOARD_KEY_TAB" => "9", "KEYBOARD_KEY_ENTER" => "13", "KEYBOARD_KEY_ESCAPE" => "27", "KEYBOARD_KEY_SPACE" => "32",
+        "KEYBOARD_KEY_LEFT" => "1073741904", "KEYBOARD_KEY_RIGHT" => "1073741903", "KEYBOARD_KEY_UP" => "1073741906", "KEYBOARD_KEY_DOWN" => "1073741905",
+        "MOUSE_BUTTON_LEFT" => "1", "MOUSE_BUTTON_MIDDLE" => "2", "MOUSE_BUTTON_RIGHT" => "3",
+        "NETWORK_TCP" => "1", "NETWORK_UDP" => "2",
+        "DISK_ATTRIBUTE_DIRECTORY" => "1", "DISK_ATTRIBUTE_HIDDEN" => "2", "DISK_ATTRIBUTE_READ_ONLY" => "4", "DISK_ATTRIBUTE_FILE" => "8",
+        "SERIAL_DEFAULT_BAUD" => "9600", "SERIAL_FAST_BAUD" => "115200",
+        _ => null
     };
 
     private string Binary(BinaryExpression binary)
@@ -514,6 +535,43 @@ public sealed class SingleFileCEmitter
             "RIGHT$" => $"__right({str(0)}, (int)({arg(1)}))", "MID$" => $"__mid({str(0)}, (int)({arg(1)}), (int)({(args.Length > 2 ? arg(2) : "1024")}))",
             "CHR$" => $"__chr((int)({arg(0)}))", "ASC" => $"__asc({str(0)})", "STR$" => $"__str({arg(0)})", "VAL" => $"__val({str(0)})",
             "POINT" => $"__point((int)({arg(0)}), (int)({arg(1)}))", "EOF" => $"__eof((int)({arg(0)}))",
+            "SCREENMODE" => $"rb_graphics_mode((int)({arg(0)}), (int)({arg(1)}))", "GRAPHICSINIT" => "rb_graphics_init()",
+            "GRAPHICSORIGIN" => $"(__basic_set_origin((int)({arg(0)}), (int)({arg(1)})), rb_graphics_set_origin(__origin_x, __origin_y), 1)",
+            "GRAPHICSWIDTH" => "rb_graphics_width()", "GRAPHICSHEIGHT" => "rb_graphics_height()", "GRAPHICSSAVEPNG" => $"rb_graphics_save_png({str(0)})",
+            "GRAPHICSORIGINX" => "rb_graphics_origin_x()", "GRAPHICSORIGINY" => "rb_graphics_origin_y()",
+            "CHARTXRANGE" => $"rb_chart_set_x_range((double)({arg(0)}), (double)({arg(1)}), (int)({arg(2)}))",
+            "CHARTYRANGE" => $"rb_chart_set_y_range((double)({arg(0)}), (double)({arg(1)}), (int)({arg(2)}))",
+            "CHARTTYPE" => $"rb_chart_set_type({str(0)})", "CHARTSERIES" => $"rb_chart_add_series({str(0)}, (uint32_t)({arg(1)}))",
+            "CHARTVALUE" => $"rb_chart_add_value((int)({arg(0)}), (double)({arg(1)}), (double)({arg(2)}))",
+            "CHARTLEGEND" => $"rb_chart_set_legend((int)({arg(0)}))", "CHARTDRAW" => "rb_chart_draw()",
+            "CHARTSAVEPNG" => $"rb_chart_save_png({str(0)})", "CHARTRESET" => "rb_chart_reset()",
+            "EVENTINIT" => "rb_event_init()", "EVENTBIND" => $"rb_event_bind_line((int)({arg(0)}), (int)({arg(1)}))",
+            "EVENTBINDCALLBACK" => $"rb_event_bind((int)({arg(0)}), rb_event_basic_noop)", "EVENTUNBIND" => $"rb_event_unbind((int)({arg(0)}))",
+            "EVENTPOLL" => "rb_event_poll_line()", "EVENTWAIT" => "rb_event_wait_line()",
+            "EVENTPOLLCALLBACK" => "rb_event_poll()", "EVENTWAITCALLBACK" => "rb_event_wait()",
+            "EVENTCURRENTCODE" => "rb_event_current_code()", "EVENTCURRENTKEY" => "rb_event_current_key()", "EVENTCURRENTMODIFIERS" => "rb_event_current_modifiers()",
+            "EVENTCURRENTMOUSEX" => "rb_event_current_mouse_x()", "EVENTCURRENTMOUSEY" => "rb_event_current_mouse_y()", "EVENTCURRENTMOUSEBUTTONS" => "rb_event_current_mouse_buttons()",
+            "EVENTTEXT$" => "rb_event_current_text()", "EVENTQUITREQUESTED" => "rb_event_quit_requested()", "EVENTSHUTDOWN" => "rb_event_shutdown()",
+            "KEYBOARDWAITKEY" => "rb_keyboard_wait_key()", "KEYBOARDISDOWN" => $"rb_keyboard_is_down((int)({arg(0)}))",
+            "KEYBOARDSTARTTEXTINPUT" => "rb_keyboard_start_text_input()", "KEYBOARDSTOPTEXTINPUT" => "rb_keyboard_stop_text_input()",
+            "MOUSEX" => "rb_mouse_x()", "MOUSEY" => "rb_mouse_y()", "MOUSEBUTTONS" => "rb_mouse_buttons()",
+            "MOUSESETPOSITION" => $"rb_mouse_set_position((int)({arg(0)}), (int)({arg(1)}))", "MOUSESHOWCURSOR" => $"rb_mouse_show_cursor((int)({arg(0)}))",
+            "SYSINFOOS$" => "rb_sysinfo_os_name()", "SYSINFOOSVERSION$" => "rb_sysinfo_os_version()", "SYSINFOHOSTNAME$" => "rb_sysinfo_host_name()",
+            "SYSINFOCPUCOUNT" => "rb_sysinfo_cpu_count()", "SYSINFOTOTALMEMORY" => "rb_sysinfo_total_memory()", "SYSINFOAVAILABLEMEMORY" => "rb_sysinfo_available_memory()",
+            "SYSINFONETWORKCOUNT" => "rb_sysinfo_network_count()", "SYSINFONETWORKNAME$" => $"rb_sysinfo_network_name((int)({arg(0)}))", "SYSINFONETWORKADDRESS$" => $"rb_sysinfo_network_address((int)({arg(0)}))",
+            "SYSINFODISKCOUNT" => "rb_sysinfo_disk_count()", "SYSINFODISKROOT$" => $"rb_sysinfo_disk_root((int)({arg(0)}))",
+            "SYSINFODISKTOTALBYTES" => $"rb_sysinfo_disk_total_bytes((int)({arg(0)}))", "SYSINFODISKFREEBYTES" => $"rb_sysinfo_disk_free_bytes((int)({arg(0)}))",
+            "DISKROOTCOUNT" => "rb_disk_root_count()", "DISKROOT$" => $"rb_disk_root_at((int)({arg(0)}))",
+            "DISKFINDFIRST" => $"rb_disk_find_first({str(0)}, {str(1)}, (int)({arg(2)}))", "DISKFINDNEXT" => $"rb_disk_find_next((int)({arg(0)}))",
+            "DISKFINDNAME$" => $"rb_disk_find_name((int)({arg(0)}))", "DISKFINDATTRIBUTES" => $"rb_disk_find_attributes((int)({arg(0)}))",
+            "DISKFINDSIZE" => $"rb_disk_find_size((int)({arg(0)}))", "DISKFINDCLOSE" => $"rb_disk_find_close((int)({arg(0)}))",
+            "NETOPEN" => $"rb_network_open({str(0)}, (int)({arg(1)}), (int)({arg(2)}))", "NETTIMEOUT" => $"rb_network_set_timeout((int)({arg(0)}), (int)({arg(1)}))",
+            "NETWRITE" => $"rb_network_write((int)({arg(0)}), {str(1)})", "NETREAD$" => $"rb_network_read((int)({arg(0)}), (int)({arg(1)}))",
+            "NETCLOSE" => $"rb_network_close((int)({arg(0)}))", "NETERROR" => "rb_network_last_error()",
+            "SERIALPORTCOUNT" => "rb_serial_port_count()", "SERIALPORT$" => $"rb_serial_port_name((int)({arg(0)}))",
+            "SERIALOPEN" => $"rb_serial_open({str(0)}, (int)({arg(1)}))", "SERIALTIMEOUT" => $"rb_serial_set_timeout((int)({arg(0)}), (int)({arg(1)}))",
+            "SERIALWRITE" => $"rb_serial_write((int)({arg(0)}), {str(1)})", "SERIALREAD$" => $"rb_serial_read((int)({arg(0)}), (int)({arg(1)}), (int)({arg(2)}))",
+            "SERIALCLOSE" => $"rb_serial_close((int)({arg(0)}))", "SERIALERROR" => "rb_serial_last_error()",
             "ARGCOUNT" => "rb_args_count()", "ARGV$" => $"rb_args_get((int)({arg(0)}))",
             "JSONLOAD$" => $"rb_json_load({str(0)})", "JSONGET$" => $"rb_json_get_text({str(0)}, {str(1)})",
             "JSONENCODE$" => $"rb_json_encode({str(0)})", "JSONWRITE" => $"rb_json_save({str(0)}, {str(1)})",

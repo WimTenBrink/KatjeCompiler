@@ -13,6 +13,7 @@ public sealed class MdiMainForm : Form
     private readonly BasicCompilerSettingsService _compilerSettings;
     private readonly BasicProjectExamplesService _projectExamples;
     private readonly BrowserNetworkServerSettingsService _networkServerSettings;
+    private readonly HashSet<string> _activeProjectRuns = new(StringComparer.OrdinalIgnoreCase);
     private readonly BrowserGarbageFileSettingsService _garbageFileSettings;
     private readonly BrowserAiAnalysisService _browserAiAnalysis;
     private readonly string _dataDirectory = Program.GetApplicationDataDirectory(Environment.SpecialFolder.LocalApplicationData);
@@ -159,6 +160,14 @@ public sealed class MdiMainForm : Form
         coreManuals.DropDownItems.Add(CreateMenu("MathCore", (_, _) => OpenCoreManual("Core\\MathCore\\Manual.md", "MathCore")));
         coreManuals.DropDownItems.Add(CreateMenu("ConsoleCore", (_, _) => OpenCoreManual("Core\\ConsoleCore\\Manual.md", "ConsoleCore")));
         coreManuals.DropDownItems.Add(CreateMenu("GraphicsCore", (_, _) => OpenCoreManual("Core\\GraphicsCore\\Manual.md", "GraphicsCore")));
+        coreManuals.DropDownItems.Add(CreateMenu("ChartCore", (_, _) => OpenCoreManual("Core\\ChartCore\\Manual.md", "ChartCore")));
+        coreManuals.DropDownItems.Add(CreateMenu("EventCore", (_, _) => OpenCoreManual("Core\\Runtime\\EventCore\\Manual.md", "EventCore")));
+        coreManuals.DropDownItems.Add(CreateMenu("KeyboardCore", (_, _) => OpenCoreManual("Core\\Runtime\\KeyboardCore\\Manual.md", "KeyboardCore")));
+        coreManuals.DropDownItems.Add(CreateMenu("MouseCore", (_, _) => OpenCoreManual("Core\\Runtime\\MouseCore\\Manual.md", "MouseCore")));
+        coreManuals.DropDownItems.Add(CreateMenu("SysInfoCore", (_, _) => OpenCoreManual("Core\\Runtime\\SysInfoCore\\Manual.md", "SysInfoCore")));
+        coreManuals.DropDownItems.Add(CreateMenu("DiskCore", (_, _) => OpenCoreManual("Core\\Runtime\\DiskCore\\Manual.md", "DiskCore")));
+        coreManuals.DropDownItems.Add(CreateMenu("NetworkCore", (_, _) => OpenCoreManual("Core\\Runtime\\NetworkCore\\Manual.md", "NetworkCore")));
+        coreManuals.DropDownItems.Add(CreateMenu("SerialCore", (_, _) => OpenCoreManual("Core\\Runtime\\SerialCore\\Manual.md", "SerialCore")));
         coreManuals.DropDownItems.Add(CreateMenu("SQLiteCore", (_, _) => OpenCoreManual("Core\\SQLiteCore\\Manual.md", "SQLiteCore")));
         coreManuals.DropDownItems.Add(CreateMenu("FileCore", (_, _) => OpenCoreManual("Core\\FileCore\\Manual.md", "FileCore")));
         coreManuals.DropDownItems.Add(new ToolStripSeparator());
@@ -251,10 +260,58 @@ public sealed class MdiMainForm : Form
         catch (Exception exception) { Report(exception, "Open newly created project"); }
     }
 
-    public void OpenCompiledProgramTerminal(string title, string taskName, Func<CancellationToken, Task<ProcessStartInfo>> startInfoFactory,
-        Action<Exception, string> report)
+    public bool IsProjectRunActive(string projectSourcePath)
     {
-        var terminal = new CompiledProgramTerminalDocument(title, taskName, _aiTasks, startInfoFactory, report) { MdiParent = this };
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectSourcePath);
+        string key = ProjectRunKey(projectSourcePath);
+        lock (_activeProjectRuns) return _activeProjectRuns.Contains(key);
+    }
+
+    public IDisposable? TryReserveProjectRun(string projectSourcePath, Action<bool> runningStatusChanged)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectSourcePath);
+        ArgumentNullException.ThrowIfNull(runningStatusChanged);
+        string key = ProjectRunKey(projectSourcePath);
+        lock (_activeProjectRuns)
+            if (!_activeProjectRuns.Add(key)) return null;
+        try
+        {
+            runningStatusChanged(true);
+            return new ProjectRunReservation(this, key, runningStatusChanged);
+        }
+        catch
+        {
+            lock (_activeProjectRuns) _activeProjectRuns.Remove(key);
+            throw;
+        }
+    }
+
+    private static string ProjectRunKey(string projectSourcePath)
+    {
+        string projectDirectory = Path.GetDirectoryName(Path.GetFullPath(projectSourcePath))!;
+        if (Path.GetFileName(projectDirectory).Equals("src", StringComparison.OrdinalIgnoreCase))
+            projectDirectory = Directory.GetParent(projectDirectory)?.FullName ?? projectDirectory;
+        return Path.TrimEndingDirectorySeparator(projectDirectory);
+    }
+
+    private void ReleaseProjectRun(string key, Action<bool> runningStatusChanged)
+    {
+        lock (_activeProjectRuns)
+            if (!_activeProjectRuns.Remove(key)) return;
+        runningStatusChanged(false);
+    }
+
+    private sealed class ProjectRunReservation(MdiMainForm owner, string key, Action<bool> statusChanged) : IDisposable
+    {
+        private MdiMainForm? _owner = owner;
+        public void Dispose() => Interlocked.Exchange(ref _owner, null)?.ReleaseProjectRun(key, statusChanged);
+    }
+
+    public void OpenCompiledProgramTerminal(string title, string taskName, Func<CancellationToken, Task<ProcessStartInfo>> startInfoFactory,
+        Action<Exception, string> report, IDisposable runReservation)
+    {
+        ArgumentNullException.ThrowIfNull(runReservation);
+        var terminal = new CompiledProgramTerminalDocument(title, taskName, _aiTasks, startInfoFactory, report, runReservation) { MdiParent = this };
         _layout.RestoreAndTrack(terminal, $"CompiledProgramTerminal:{Guid.NewGuid():N}", sharedSizeKey: nameof(CompiledProgramTerminalDocument));
         terminal.Show();
         terminal.Activate();

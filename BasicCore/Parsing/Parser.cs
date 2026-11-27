@@ -9,9 +9,17 @@ public sealed class Parser
     {
         "ABS", "INT", "SGN", "SQR", "SQRT", "SIN", "COS", "TAN", "ATN", "ASIN", "ACOS", "LOG", "LOG10", "LN", "EXP", "POWER", "POW", "FLOOR", "CEIL", "ROUND", "TRUNC", "RND", "RANDOMSEED", "RANDOMUINT32", "RANDOMRANGE", "RANDOMREAL", "LEN", "LEFT$", "RIGHT$",
         "MID$", "CHR$", "ASC", "STR$", "VAL", "UTF8VALID", "POINT", "EOF", "ARGCOUNT", "ARGV$", "JSONLOAD$", "JSONGET$", "JSONENCODE$", "JSONWRITE", "DATETIME", "DATEFORMAT$", "SHA1$", "SHA256$", "BASE64$", "BASE64DECODE$", "HEX$", "HEXDECODE$", "CRC32",
-        "PARSEDOUBLE", "FORMATDOUBLE$", "BOOLEAN$", "FORMATINT64$", "FORMATUINT64$"
+        "PARSEDOUBLE", "FORMATDOUBLE$", "BOOLEAN$", "FORMATINT64$", "FORMATUINT64$", "SCREENMODE", "GRAPHICSINIT", "GRAPHICSORIGIN", "GRAPHICSWIDTH", "GRAPHICSHEIGHT", "GRAPHICSSAVEPNG", "GRAPHICSORIGINX", "GRAPHICSORIGINY",
+        "CHARTXRANGE", "CHARTYRANGE", "CHARTTYPE", "CHARTSERIES", "CHARTVALUE", "CHARTLEGEND", "CHARTDRAW", "CHARTSAVEPNG", "CHARTRESET",
+        "EVENTINIT", "EVENTBIND", "EVENTBINDCALLBACK", "EVENTUNBIND", "EVENTPOLL", "EVENTWAIT", "EVENTPOLLCALLBACK", "EVENTWAITCALLBACK", "EVENTCURRENTCODE", "EVENTCURRENTKEY", "EVENTCURRENTMODIFIERS", "EVENTCURRENTMOUSEX", "EVENTCURRENTMOUSEY", "EVENTCURRENTMOUSEBUTTONS", "EVENTTEXT$", "EVENTQUITREQUESTED", "EVENTSHUTDOWN",
+        "KEYBOARDWAITKEY", "KEYBOARDISDOWN", "KEYBOARDSTARTTEXTINPUT", "KEYBOARDSTOPTEXTINPUT", "MOUSEX", "MOUSEY", "MOUSEBUTTONS", "MOUSESETPOSITION", "MOUSESHOWCURSOR",
+        "SYSINFOOS$", "SYSINFOOSVERSION$", "SYSINFOHOSTNAME$", "SYSINFOCPUCOUNT", "SYSINFOTOTALMEMORY", "SYSINFOAVAILABLEMEMORY", "SYSINFONETWORKCOUNT", "SYSINFONETWORKNAME$", "SYSINFONETWORKADDRESS$", "SYSINFODISKCOUNT", "SYSINFODISKROOT$", "SYSINFODISKTOTALBYTES", "SYSINFODISKFREEBYTES",
+        "DISKROOTCOUNT", "DISKROOT$", "DISKFINDFIRST", "DISKFINDNEXT", "DISKFINDNAME$", "DISKFINDATTRIBUTES", "DISKFINDSIZE", "DISKFINDCLOSE",
+        "NETOPEN", "NETTIMEOUT", "NETWRITE", "NETREAD$", "NETCLOSE", "NETERROR",
+        "SERIALPORTCOUNT", "SERIALPORT$", "SERIALOPEN", "SERIALTIMEOUT", "SERIALWRITE", "SERIALREAD$", "SERIALCLOSE", "SERIALERROR"
     };
-    private static readonly HashSet<string> ZeroArgumentFunctions = new(StringComparer.OrdinalIgnoreCase) { "ARGCOUNT", "DATETIME", "RND", "RANDOMUINT32", "RANDOMREAL" };
+    private static readonly HashSet<string> ZeroArgumentFunctions = new(StringComparer.OrdinalIgnoreCase) { "ARGCOUNT", "DATETIME", "RND", "RANDOMUINT32", "RANDOMREAL", "GRAPHICSINIT", "GRAPHICSWIDTH", "GRAPHICSHEIGHT", "GRAPHICSORIGINX", "GRAPHICSORIGINY", "CHARTDRAW", "CHARTRESET", "EVENTINIT", "EVENTPOLL", "EVENTWAIT", "EVENTPOLLCALLBACK", "EVENTWAITCALLBACK", "EVENTCURRENTCODE", "EVENTCURRENTKEY", "EVENTCURRENTMODIFIERS", "EVENTCURRENTMOUSEX", "EVENTCURRENTMOUSEY", "EVENTCURRENTMOUSEBUTTONS", "EVENTTEXT$", "EVENTQUITREQUESTED", "EVENTSHUTDOWN", "KEYBOARDWAITKEY", "KEYBOARDSTARTTEXTINPUT", "KEYBOARDSTOPTEXTINPUT", "MOUSEX", "MOUSEY", "MOUSEBUTTONS", "SYSINFOOS$", "SYSINFOOSVERSION$", "SYSINFOHOSTNAME$", "SYSINFOCPUCOUNT", "SYSINFOTOTALMEMORY", "SYSINFOAVAILABLEMEMORY", "SYSINFONETWORKCOUNT", "SYSINFODISKCOUNT", "DISKROOTCOUNT", "SERIALPORTCOUNT", "NETERROR", "SERIALERROR" };
+
 
     private IReadOnlyList<Token> _tokens = [];
     private int _current;
@@ -69,7 +77,7 @@ public sealed class Parser
         if (MatchKeyword("PRINT")) return ParsePrint(line);
         if (MatchKeyword("IF")) return ParseIf(line);
         if (MatchKeyword("GOTO")) return new GotoStatement(ParseLineTarget(), line);
-        if (MatchKeyword("GOSUB")) return new GosubStatement(ParseLineTarget(), line);
+        if (MatchKeyword("GOSUB")) return new GosubStatement(ParseGosubTarget(), line);
         if (MatchKeyword("RETURN")) return new ReturnStatement(line);
         if (MatchKeyword("FOR")) return ParseFor(line);
         if (MatchKeyword("NEXT")) return new NextStatement(CheckNameToken() ? Advance().Text : null, line);
@@ -420,6 +428,15 @@ public sealed class Parser
         if (target.NumberValue < 1 || target.NumberValue > 65535 || target.NumberValue != Math.Truncate(target.NumberValue))
             throw Error("Line targets must be integers from 1 to 65535", target);
         return (int)target.NumberValue;
+    }
+
+    private BasicExpression ParseGosubTarget()
+    {
+        BasicExpression target = ParseExpression();
+        if (target is NumberExpression number &&
+            (number.Value < 1 || number.Value > 65535 || number.Value != Math.Truncate(number.Value)))
+            throw Error("GOSUB targets must be integers from 1 to 65535", Previous);
+        return target;
     }
 
     private int ParseChannelNumber()

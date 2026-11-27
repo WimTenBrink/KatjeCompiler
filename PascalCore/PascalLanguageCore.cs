@@ -3,7 +3,8 @@ namespace PascalCore;
 public sealed class PascalLanguageCore : ILanguageCore
 {
     private static readonly string[] Words = [
-        "program", "const", "type", "record", "var", "begin", "end", "integer", "shortint", "smallint", "longint", "int64", "byte", "word", "cardinal", "longword", "qword", "uint64", "single", "real", "double", "extended", "boolean", "char", "string", "true", "false", "if", "then", "else", "for", "to", "downto", "do", "while", "repeat", "until", "write", "writeln", "read", "readln", "halt", "exit", "procedure", "function", "div", "mod", "and", "or", "not", "sin", "cos", "tan", "arctan", "arcsin", "arccos", "sqrt", "sqr", "power", "pow", "ln", "log", "exp", "abs", "floor", "ceil", "round", "trunc", "pi", "ParamCount", "ParamStr", "JsonLoad", "JsonGet", "JsonEncode", "JsonWrite", "DateTimeNow", "DateTimeFormat", "Sha1", "Sha256", "Base64Encode", "Base64Decode", "HexEncode", "HexDecode", "Crc32", "RandomSeed", "RandomUInt32", "RandomRange", "RandomReal", "Utf8Valid", "EXIT_SUCCESS", "EXIT_FAILURE"
+        "program", "const", "type", "record", "var", "begin", "end", "integer", "shortint", "smallint", "longint", "int64", "byte", "word", "cardinal", "longword", "qword", "uint64", "single", "real", "double", "extended", "boolean", "char", "string", "true", "false", "if", "then", "else", "for", "to", "downto", "do", "while", "repeat", "until", "write", "writeln", "read", "readln", "halt", "exit", "procedure", "function", "div", "mod", "and", "or", "not", "sin", "cos", "tan", "arctan", "arcsin", "arccos", "sqrt", "sqr", "power", "pow", "ln", "log", "exp", "abs", "floor", "ceil", "round", "trunc", "pi", "ParamCount", "ParamStr", "JsonLoad", "JsonGet", "JsonEncode", "JsonWrite", "DateTimeNow", "DateTimeFormat", "Sha1", "Sha256", "Base64Encode", "Base64Decode", "HexEncode", "HexDecode", "Crc32", "RandomSeed", "RandomUInt32", "RandomRange", "RandomReal", "Utf8Valid", "SysInfoOS", "SysInfoOSVersion", "SysInfoHostName", "SysInfoCpuCount", "SysInfoTotalMemory", "SysInfoAvailableMemory", "SysInfoNetworkCount", "SysInfoNetworkName", "SysInfoNetworkAddress", "SysInfoDiskCount", "SysInfoDiskRoot", "SysInfoDiskTotalBytes", "SysInfoDiskFreeBytes", "DiskRootCount", "DiskRoot", "DiskFindFirst", "DiskFindNext", "DiskFindName", "DiskFindAttributes", "DiskFindSize", "DiskFindClose", "NetOpen", "NetTimeout", "NetWrite", "NetRead", "NetClose", "NetError", "SerialPortCount", "SerialPort", "SerialOpen", "SerialTimeout", "SerialWrite", "SerialRead", "SerialClose", "SerialError", "EXIT_SUCCESS", "EXIT_FAILURE"
+
     ];
     private static readonly SyntaxHighlightingRule[] Rules = [
         new(@"\b(program|const|type|record|var|begin|end|if|then|else|for|to|downto|do|while|repeat|until|procedure|function|halt|exit|div|mod|and|or|not)\b", SyntaxTokenCategory.Keyword),
@@ -36,7 +37,7 @@ public sealed class PascalLanguageCore : ILanguageCore
 
     private enum TokenKind { Identifier, Number, String, Symbol, End }
     private readonly record struct Token(TokenKind Kind, string Text, int Line, int Column);
-    private readonly record struct Expression(string Code, bool IsString = false);
+    private readonly record struct Expression(string Code, bool IsString = false, bool IsRoutine = false);
     private sealed record Variable(string Name, string Type, bool IsString, string? RecordTypeName = null);
     private sealed record RecordType(string Name, IReadOnlyDictionary<string, Variable> Fields);
     private sealed record Routine(string Name, bool IsProcedure, string ReturnType, IReadOnlyList<Variable> Parameters);
@@ -652,6 +653,9 @@ public sealed class PascalLanguageCore : ILanguageCore
                 _usesPi = true;
                 return new Expression("PASCAL_PI");
             }
+            if (TryRuntimeConstant(identifier.Text) is { } runtimeConstant) return new Expression(runtimeConstant);
+            if (_routines.TryGetValue(identifier.Text, out Routine? handler) && handler.IsProcedure && handler.Parameters.Count == 0)
+                return new Expression(RoutineName(handler.Name), IsRoutine: true);
             if (MatchSymbol("("))
             {
                 IReadOnlyList<Expression> arguments = ParseCallArguments();
@@ -672,6 +676,19 @@ public sealed class PascalLanguageCore : ILanguageCore
             }
             return new Expression(valueName, isString);
         }
+
+        private static string? TryRuntimeConstant(string name) => name.ToUpperInvariant() switch
+            {
+                "EVENT_SYSTEM_QUIT" => "1", "EVENT_SYSTEM_WINDOW_CLOSE" => "2", "EVENT_SYSTEM_FOCUS_GAINED" => "3", "EVENT_SYSTEM_FOCUS_LOST" => "4", "EVENT_SYSTEM_RESIZED" => "5",
+                "EVENT_KEY_PRESSED" => "100", "EVENT_KEY_RELEASED" => "101", "EVENT_TEXT_INPUT" => "102", "EVENT_MOUSE_MOVED" => "200", "EVENT_MOUSE_BUTTON_PRESSED" => "201", "EVENT_MOUSE_BUTTON_RELEASED" => "202", "EVENT_MOUSE_WHEEL" => "203",
+                "KEYBOARD_KEY_BACKSPACE" => "8", "KEYBOARD_KEY_TAB" => "9", "KEYBOARD_KEY_ENTER" => "13", "KEYBOARD_KEY_ESCAPE" => "27", "KEYBOARD_KEY_SPACE" => "32",
+                "KEYBOARD_KEY_LEFT" => "1073741904", "KEYBOARD_KEY_RIGHT" => "1073741903", "KEYBOARD_KEY_UP" => "1073741906", "KEYBOARD_KEY_DOWN" => "1073741905",
+                "MOUSE_BUTTON_LEFT" => "1", "MOUSE_BUTTON_MIDDLE" => "2", "MOUSE_BUTTON_RIGHT" => "3",
+                "NETWORK_TCP" => "1", "NETWORK_UDP" => "2",
+                "DISK_ATTRIBUTE_DIRECTORY" => "1", "DISK_ATTRIBUTE_HIDDEN" => "2", "DISK_ATTRIBUTE_READ_ONLY" => "4", "DISK_ATTRIBUTE_FILE" => "8",
+                "SERIAL_DEFAULT_BAUD" => "9600", "SERIAL_FAST_BAUD" => "115200",
+                _ => null
+            };
 
         private Expression TranslateFunction(Token function, IReadOnlyList<Expression> args)
         {
@@ -708,6 +725,93 @@ public sealed class PascalLanguageCore : ILanguageCore
                 "randomuint32" when args.Count == 0 => new Expression("rb_random_u32()"),
                 "randomrange" when args.Count == 2 => new Expression($"rb_random_range((int32_t)({Arg(0)}), (int32_t)({Arg(1)}))"),
                 "randomreal" when args.Count == 0 => new Expression("rb_random_real()"),
+                "graphicsmode" when args.Count == 2 => new Expression($"rb_graphics_mode((int)({Arg(0)}), (int)({Arg(1)}))"),
+                "graphicsinit" when args.Count == 0 => new Expression("rb_graphics_init()"),
+                "graphicsclear" when args.Count == 1 => new Expression($"rb_graphics_clear((uint32_t)({Arg(0)}))"),
+                "graphicspalette" when args.Count == 4 => new Expression($"rb_graphics_set_palette((int)({Arg(0)}), (uint8_t)({Arg(1)}), (uint8_t)({Arg(2)}), (uint8_t)({Arg(3)}))"),
+                "graphicspixel" when args.Count == 3 => new Expression($"rb_graphics_pixel((int)({Arg(0)}), (int)({Arg(1)}), (uint32_t)({Arg(2)}))"),
+                "graphicsline" when args.Count == 5 => new Expression($"rb_graphics_line((int)({Arg(0)}), (int)({Arg(1)}), (int)({Arg(2)}), (int)({Arg(3)}), (uint32_t)({Arg(4)}))"),
+                "graphicsdrawbmp" when args.Count == 3 => new Expression($"rb_graphics_draw_bmp({StringArg(0)}, (int)({Arg(1)}), (int)({Arg(2)}))"),
+                "graphicspresent" when args.Count == 0 => new Expression("rb_graphics_present()"),
+                "graphicswait" when args.Count == 0 => new Expression("rb_graphics_wait()"),
+                "graphicsclose" when args.Count == 0 => new Expression("rb_graphics_close()"),
+                "graphicssetorigin" when args.Count == 2 => new Expression($"rb_graphics_set_origin((int)({Arg(0)}), (int)({Arg(1)}))"),
+                "graphicswidth" when args.Count == 0 => new Expression("rb_graphics_width()"),
+                "graphicsheight" when args.Count == 0 => new Expression("rb_graphics_height()"),
+                "graphicssavepng" when args.Count == 1 => new Expression($"rb_graphics_save_png({StringArg(0)})"),
+                "graphicsoriginx" when args.Count == 0 => new Expression("rb_graphics_origin_x()"),
+                "graphicsoriginy" when args.Count == 0 => new Expression("rb_graphics_origin_y()"),
+                "sysinfoos" when args.Count == 0 => new Expression("rb_sysinfo_os_name()", true),
+                "sysinfoosversion" when args.Count == 0 => new Expression("rb_sysinfo_os_version()", true),
+                "sysinfohostname" when args.Count == 0 => new Expression("rb_sysinfo_host_name()", true),
+                "sysinfocpucount" when args.Count == 0 => new Expression("rb_sysinfo_cpu_count()"),
+                "sysinfototalmemory" when args.Count == 0 => new Expression("rb_sysinfo_total_memory()"),
+                "sysinfoavailablememory" when args.Count == 0 => new Expression("rb_sysinfo_available_memory()"),
+                "sysinfonetworkcount" when args.Count == 0 => new Expression("rb_sysinfo_network_count()"),
+                "sysinfonetworkname" when args.Count == 1 => new Expression($"rb_sysinfo_network_name((int)({Arg(0)}))", true),
+                "sysinfonetworkaddress" when args.Count == 1 => new Expression($"rb_sysinfo_network_address((int)({Arg(0)}))", true),
+                "sysinfodiskcount" when args.Count == 0 => new Expression("rb_sysinfo_disk_count()"),
+                "sysinfodiskroot" when args.Count == 1 => new Expression($"rb_sysinfo_disk_root((int)({Arg(0)}))", true),
+                "sysinfodisktotalbytes" when args.Count == 1 => new Expression($"rb_sysinfo_disk_total_bytes((int)({Arg(0)}))"),
+                "sysinfodiskfreebytes" when args.Count == 1 => new Expression($"rb_sysinfo_disk_free_bytes((int)({Arg(0)}))"),
+                "diskrootcount" when args.Count == 0 => new Expression("rb_disk_root_count()"),
+                "diskroot" when args.Count == 1 => new Expression($"rb_disk_root_at((int)({Arg(0)}))", true),
+                "diskfindfirst" when args.Count == 3 => new Expression($"rb_disk_find_first({StringArg(0)}, {StringArg(1)}, (int)({Arg(2)}))"),
+                "diskfindnext" when args.Count == 1 => new Expression($"rb_disk_find_next((int)({Arg(0)}))"),
+                "diskfindname" when args.Count == 1 => new Expression($"rb_disk_find_name((int)({Arg(0)}))", true),
+                "diskfindattributes" when args.Count == 1 => new Expression($"rb_disk_find_attributes((int)({Arg(0)}))"),
+                "diskfindsize" when args.Count == 1 => new Expression($"rb_disk_find_size((int)({Arg(0)}))"),
+                "diskfindclose" when args.Count == 1 => new Expression($"rb_disk_find_close((int)({Arg(0)}))"),
+                "netopen" when args.Count == 3 => new Expression($"rb_network_open({StringArg(0)}, (int)({Arg(1)}), (int)({Arg(2)}))"),
+                "nettimeout" when args.Count == 2 => new Expression($"rb_network_set_timeout((int)({Arg(0)}), (int)({Arg(1)}))"),
+                "netwrite" when args.Count == 2 => new Expression($"rb_network_write((int)({Arg(0)}), {StringArg(1)})"),
+                "netread" when args.Count == 2 => new Expression($"rb_network_read((int)({Arg(0)}), (int)({Arg(1)}))", true),
+                "netclose" when args.Count == 1 => new Expression($"rb_network_close((int)({Arg(0)}))"),
+                "neterror" when args.Count == 0 => new Expression("rb_network_last_error()"),
+                "serialportcount" when args.Count == 0 => new Expression("rb_serial_port_count()"),
+                "serialport" when args.Count == 1 => new Expression($"rb_serial_port_name((int)({Arg(0)}))", true),
+                "serialopen" when args.Count == 2 => new Expression($"rb_serial_open({StringArg(0)}, (int)({Arg(1)}))"),
+                "serialtimeout" when args.Count == 2 => new Expression($"rb_serial_set_timeout((int)({Arg(0)}), (int)({Arg(1)}))"),
+                "serialwrite" when args.Count == 2 => new Expression($"rb_serial_write((int)({Arg(0)}), {StringArg(1)})"),
+                "serialread" when args.Count == 3 => new Expression($"rb_serial_read((int)({Arg(0)}), (int)({Arg(1)}), (int)({Arg(2)}))", true),
+                "serialclose" when args.Count == 1 => new Expression($"rb_serial_close((int)({Arg(0)}))"),
+                "serialerror" when args.Count == 0 => new Expression("rb_serial_last_error()"),
+                "eventinit" when args.Count == 0 => new Expression("rb_event_init()"),
+                "eventbind" when args.Count == 2 && args[1].IsRoutine => new Expression($"rb_event_bind((int)({Arg(0)}), {Arg(1)})"),
+                "eventbind" when args.Count == 2 => throw new LanguageSyntaxException(new LanguageDiagnostic("EventBind requires the name of a parameterless procedure as its second argument.", function.Line, function.Column)),
+                "eventbindline" when args.Count == 2 => new Expression($"rb_event_bind_line((int)({Arg(0)}), (int)({Arg(1)}))"),
+                "eventunbind" when args.Count == 1 => new Expression($"rb_event_unbind((int)({Arg(0)}))"),
+                "eventpoll" when args.Count == 0 => new Expression("rb_event_poll()"),
+                "eventwait" when args.Count == 0 => new Expression("rb_event_wait()"),
+                "eventpollline" when args.Count == 0 => new Expression("rb_event_poll_line()"),
+                "eventwaitline" when args.Count == 0 => new Expression("rb_event_wait_line()"),
+                "eventcurrentcode" when args.Count == 0 => new Expression("rb_event_current_code()"),
+                "eventcurrentkey" when args.Count == 0 => new Expression("rb_event_current_key()"),
+                "eventcurrentmodifiers" when args.Count == 0 => new Expression("rb_event_current_modifiers()"),
+                "eventcurrentmousex" when args.Count == 0 => new Expression("rb_event_current_mouse_x()"),
+                "eventcurrentmousey" when args.Count == 0 => new Expression("rb_event_current_mouse_y()"),
+                "eventcurrentmousebuttons" when args.Count == 0 => new Expression("rb_event_current_mouse_buttons()"),
+                "eventtext" when args.Count == 0 => new Expression("rb_event_current_text()", true),
+                "eventquitrequested" when args.Count == 0 => new Expression("rb_event_quit_requested()"),
+                "eventshutdown" when args.Count == 0 => new Expression("rb_event_shutdown()"),
+                "keyboardwaitkey" when args.Count == 0 => new Expression("rb_keyboard_wait_key()"),
+                "keyboardisdown" when args.Count == 1 => new Expression($"rb_keyboard_is_down((int)({Arg(0)}))"),
+                "keyboardstarttextinput" when args.Count == 0 => new Expression("rb_keyboard_start_text_input()"),
+                "keyboardstoptextinput" when args.Count == 0 => new Expression("rb_keyboard_stop_text_input()"),
+                "mousex" when args.Count == 0 => new Expression("rb_mouse_x()"),
+                "mousey" when args.Count == 0 => new Expression("rb_mouse_y()"),
+                "mousebuttons" when args.Count == 0 => new Expression("rb_mouse_buttons()"),
+                "mousesetposition" when args.Count == 2 => new Expression($"rb_mouse_set_position((int)({Arg(0)}), (int)({Arg(1)}))"),
+                "mouseshowcursor" when args.Count == 1 => new Expression($"rb_mouse_show_cursor((int)({Arg(0)}))"),
+                "chartxrange" when args.Count == 3 => new Expression($"rb_chart_set_x_range((double)({Arg(0)}), (double)({Arg(1)}), (int)({Arg(2)}))"),
+                "chartyrange" when args.Count == 3 => new Expression($"rb_chart_set_y_range((double)({Arg(0)}), (double)({Arg(1)}), (int)({Arg(2)}))"),
+                "charttype" when args.Count == 1 => new Expression($"rb_chart_set_type({StringArg(0)})"),
+                "chartseries" when args.Count == 2 => new Expression($"rb_chart_add_series({StringArg(0)}, (uint32_t)({Arg(1)}))"),
+                "chartvalue" when args.Count == 3 => new Expression($"rb_chart_add_value((int)({Arg(0)}), (double)({Arg(1)}), (double)({Arg(2)}))"),
+                "chartlegend" when args.Count == 1 => new Expression($"rb_chart_set_legend((int)({Arg(0)}))"),
+                "chartdraw" when args.Count == 0 => new Expression("rb_chart_draw()"),
+                "chartsavepng" when args.Count == 1 => new Expression($"rb_chart_save_png({StringArg(0)})"),
+                "chartreset" when args.Count == 0 => new Expression("rb_chart_reset()"),
                 "parseint64" when args.Count == 2 => new Expression($"rb_integer_parse_i64({StringArg(0)}, &({Arg(1)}))"),
                 "parseuint64" when args.Count == 2 => new Expression($"rb_integer_parse_u64({StringArg(0)}, &({Arg(1)}))"),
                 "formatint64" when args.Count == 3 => new Expression($"rb_integer_format_i64((int64_t)({Arg(0)}), {StringArg(1)}, (size_t)({Arg(2)}))"),

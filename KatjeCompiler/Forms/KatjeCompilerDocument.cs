@@ -716,26 +716,35 @@ public sealed class KatjeCompilerDocument : Form
         if (MdiParent is not MdiMainForm main) { SetStatus("The interactive terminal requires the main workspace."); return; }
         string sourcePath = _sourcePath;
         string projectName = _workspace.GetProjectName(sourcePath);
-        main.OpenCompiledProgramTerminal($"BASIC: {projectName}", "Run compiled KatjeCompiler program", async cancellationToken =>
+        IDisposable? runReservation = main.TryReserveProjectRun(sourcePath, running => SetStatus(running ? "Running" : "Program finished."));
+        if (runReservation is null) return;
+        try
         {
-            BasicCompilerSettings settings = await _compilerSettings.LoadAsync(cancellationToken).ConfigureAwait(false);
-            KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, projectName, cancellationToken).ConfigureAwait(false);
-            bool useWsl = project.TargetPlatform == "Linux";
-            if (useWsl && string.IsNullOrWhiteSpace(settings.WslDistribution))
-                throw new InvalidOperationException("This project targets Linux, but no WSL distribution is selected. Choose one in Compiler & Language Settings.");
-            string projectDirectory = _workspace.GetProjectDirectory(settings, projectName);
-            string executablePath = Path.Combine(projectDirectory, "bin", project.TargetPlatform, projectName + (useWsl ? string.Empty : ".exe"));
-            if (!File.Exists(executablePath))
+            main.OpenCompiledProgramTerminal($"BASIC: {projectName}", "Run compiled KatjeCompiler program", async cancellationToken =>
             {
-                string legacyPath = Path.Combine(projectDirectory, "bin", projectName + (useWsl ? string.Empty : ".exe"));
-                if (!File.Exists(legacyPath)) throw new FileNotFoundException("Compile the project first; its executable was not found.", executablePath);
-                executablePath = legacyPath;
+                BasicCompilerSettings settings = await _compilerSettings.LoadAsync(cancellationToken).ConfigureAwait(false);
+                KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, projectName, cancellationToken).ConfigureAwait(false);
+                bool useWsl = project.TargetPlatform == "Linux";
+                if (useWsl && string.IsNullOrWhiteSpace(settings.WslDistribution))
+                    throw new InvalidOperationException("This project targets Linux, but no WSL distribution is selected. Choose one in Compiler & Language Settings.");
+                string projectDirectory = _workspace.GetProjectDirectory(settings, projectName);
+                string executablePath = Path.Combine(projectDirectory, "bin", project.TargetPlatform, projectName + (useWsl ? string.Empty : ".exe"));
+                if (!File.Exists(executablePath))
+                {
+                    string legacyPath = Path.Combine(projectDirectory, "bin", projectName + (useWsl ? string.Empty : ".exe"));
+                    if (!File.Exists(legacyPath)) throw new FileNotFoundException("Compile the project first; its executable was not found.", executablePath);
+                    executablePath = legacyPath;
+                }
+                return useWsl
+                    ? WslDistributionService.CreateStartInfo(settings.WslDistribution, executablePath, [], Path.GetDirectoryName(executablePath))
+                    : new ProcessStartInfo(executablePath) { WorkingDirectory = Path.GetDirectoryName(executablePath)! };
+            }, _report, runReservation);
+            runReservation = null;
             }
-            return useWsl
-                ? WslDistributionService.CreateStartInfo(settings.WslDistribution, executablePath, [], Path.GetDirectoryName(executablePath))
-                : new ProcessStartInfo(executablePath) { WorkingDirectory = Path.GetDirectoryName(executablePath)! };
-        }, _report);
-        SetStatus("Interactive terminal opened.");
+            finally
+            {
+                runReservation?.Dispose();
+            }
     }
 
     private void OpenTasksDocument()
