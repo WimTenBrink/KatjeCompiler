@@ -264,7 +264,15 @@ public sealed class CobolLanguageCore : ILanguageCore
                 ["SQLITE-BIND-TEXT"] = ("rb_sqlite_bind_text", "NNS"), ["SQLITE-STEP"] = ("rb_sqlite_step", "N"),
                 ["SQLITE-COLUMN-INT"] = ("rb_sqlite_column_int", "NN"), ["SQLITE-COLUMN-DOUBLE"] = ("rb_sqlite_column_double", "NN"),
                 ["SQLITE-COLUMN-TEXT"] = ("rb_sqlite_column_text_copy", "NNSN"), ["SQLITE-FINALIZE"] = ("rb_sqlite_finalize", "N"),
-                ["SQLITE-LAST-ERROR"] = ("rb_sqlite_last_error", ""), ["SQLITE-LAST-INSERT-ROWID"] = ("rb_sqlite_last_insert_rowid", "")
+                ["SQLITE-LAST-ERROR"] = ("rb_sqlite_last_error", ""), ["SQLITE-LAST-INSERT-ROWID"] = ("rb_sqlite_last_insert_rowid", ""),
+                ["HANDLE-CREATE"] = ("rb_handle_create", "N"), ["HANDLE-COUNT"] = ("rb_handle_count", "N"),
+                ["HANDLE-CLEAR"] = ("rb_handle_clear", "N"), ["HANDLE-DESTROY"] = ("rb_handle_destroy", "N"),
+                ["HANDLE-SET-SS"] = ("rb_handle_set_ss", "NSS"), ["HANDLE-SET-SI"] = ("rb_handle_set_si", "NSN"),
+                ["HANDLE-SET-IS"] = ("rb_handle_set_is", "NNS"), ["HANDLE-SET-II"] = ("rb_handle_set_ii", "NNN"),
+                ["HANDLE-GET-SS"] = ("rb_handle_get_ss_copy", "NSSN"), ["HANDLE-GET-SI"] = ("rb_handle_get_si", "NS"),
+                ["HANDLE-GET-IS"] = ("rb_handle_get_is_copy", "NNSN"), ["HANDLE-GET-II"] = ("rb_handle_get_ii", "NN"),
+                ["HANDLE-DELETE-STRING"] = ("rb_handle_delete_string", "NS"), ["HANDLE-DELETE-INTEGER"] = ("rb_handle_delete_integer", "NN"),
+                ["HANDLE-HAS-STRING"] = ("rb_handle_has_string", "NS"), ["HANDLE-HAS-INTEGER"] = ("rb_handle_has_integer", "NN")
             };
             string[] statisticNames = ["DATA-CREATE", "DATA-ADD", "DATA-COUNT", "DATA-GET", "DATA-CLEAR", "DATA-DESTROY", "MEAN", "MEDIAN", "MODE", "TRIMMED-MEAN", "VARIANCE", "STD-DEV", "QUANTILE", "PERCENTILE", "IQR", "SKEWNESS", "KURTOSIS", "COVARIANCE", "PEARSON", "SPEARMAN", "LINEAR-REGRESSION", "REGRESSION-SLOPE", "REGRESSION-INTERCEPT", "REGRESSION-R-SQUARED", "POLY-FIT", "POLY-COEFFICIENT", "CURVE-FIT", "CURVE-PARAMETER", "INTERPOLATE", "T-TEST", "T-TEST-P-VALUE", "CHI-SQUARE-TEST", "CHI-SQUARE-P-VALUE", "PDF", "CDF", "PPF", "SAMPLE", "MOVING-AVERAGE", "AUTOCORRELATION", "QUADRATIC", "QUADRATIC-ROOT"];
             int[] statisticArities = [0,2,1,2,1,1,1,1,1,2,2,2,2,2,1,1,1,3,2,2,2,0,0,0,3,1,4,1,4,2,0,2,0,3,3,3,3,2,2,3,1];
@@ -294,7 +302,7 @@ public sealed class CobolLanguageCore : ILanguageCore
                 else
                 {
                     if (argument.Kind == TokenKind.Number) emittedArguments.Add(NormalizeNumber(argument.Text));
-                    else if (argument.Kind == TokenKind.Word && TryStatisticConstant(argument.Text) is { } constant) emittedArguments.Add(constant);
+                    else if (argument.Kind == TokenKind.Word && (TryStatisticConstant(argument.Text) ?? TryHandleConstant(argument.Text)) is { } constant) emittedArguments.Add(constant);
                     else if (argument.Kind == TokenKind.Word) emittedArguments.Add(RequireNumericVariable(argument, line).CName);
                     else Fail("This runtime argument must be numeric.", line, argument.Column);
                 }
@@ -317,6 +325,15 @@ public sealed class CobolLanguageCore : ILanguageCore
             "STAT-NORMAL" => "STAT_NORMAL",
             "STAT-BINOMIAL" => "STAT_BINOMIAL",
             "STAT-POISSON" => "STAT_POISSON",
+            _ => null
+        };
+
+        private static string? TryHandleConstant(string name) => name.ToUpperInvariant() switch
+        {
+            "HANDLE-STRING-STRING" => "1",
+            "HANDLE-STRING-INTEGER" => "2",
+            "HANDLE-INTEGER-STRING" => "3",
+            "HANDLE-INTEGER-INTEGER" => "4",
             _ => null
         };
 

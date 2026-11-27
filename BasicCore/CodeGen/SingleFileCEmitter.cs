@@ -489,6 +489,7 @@ public sealed class SingleFileCEmitter
         "MOUSE_BUTTON_LEFT" => "1", "MOUSE_BUTTON_MIDDLE" => "2", "MOUSE_BUTTON_RIGHT" => "3",
         "NETWORK_TCP" => "1", "NETWORK_UDP" => "2", "NETWORK_EVENT_CONNECTED" => "1", "NETWORK_EVENT_DATA" => "2", "NETWORK_EVENT_DISCONNECTED" => "3",
         "STAT_NORMAL" => "1", "STAT_BINOMIAL" => "2", "STAT_POISSON" => "3",
+        "HANDLE_STRING_STRING" => "1", "HANDLE_STRING_INTEGER" => "2", "HANDLE_INTEGER_STRING" => "3", "HANDLE_INTEGER_INTEGER" => "4",
         "DISK_ATTRIBUTE_DIRECTORY" => "1", "DISK_ATTRIBUTE_HIDDEN" => "2", "DISK_ATTRIBUTE_READ_ONLY" => "4", "DISK_ATTRIBUTE_FILE" => "8",
         "SERIAL_DEFAULT_BAUD" => "9600", "SERIAL_FAST_BAUD" => "115200",
         _ => null
@@ -528,6 +529,30 @@ public sealed class SingleFileCEmitter
                 if (call.Arguments.Count != statisticArities[index]) throw new InvalidOperationException($"{call.Name} expects {statisticArities[index]} argument(s).");
                 string[] statisticArgs = call.Arguments.Select((item, i) => index == 26 && i == 0 ? str(0) : Expression(item)).ToArray();
                 return $"rb_stat_{suffix.ToLowerInvariant()}({string.Join(", ", statisticArgs)})";
+            }
+        }
+        if (callName.StartsWith("HANDLE_", StringComparison.Ordinal))
+        {
+            string suffix = callName[7..].TrimEnd('$');
+            string[] names = ["CREATE", "COUNT", "CLEAR", "DESTROY", "SET_SS", "SET_SI", "SET_IS", "SET_II", "GET_SS", "GET_SI", "GET_IS", "GET_II", "DELETE_STRING", "DELETE_INTEGER", "HAS_STRING", "HAS_INTEGER"];
+            int[] arities = [1,1,1,1,3,3,3,3,2,2,2,2,2,2,2,2];
+            int index = Array.IndexOf(names, suffix);
+            if (index >= 0)
+            {
+                if (call.Arguments.Count != arities[index]) throw new InvalidOperationException($"{call.Name} expects {arities[index]} argument(s).");
+                string[] handleArgs = call.Arguments.Select((item, i) => index switch
+                {
+                    4 => i is 1 or 2 ? str(i) : Expression(item),
+                    5 or 8 or 9 or 12 or 14 => i == 1 ? str(i) : Expression(item),
+                    6 => i == 2 ? str(i) : Expression(item),
+                    _ => Expression(item)
+                }).ToArray();
+                string api = index switch
+                {
+                    0 => "create", 1 => "count", 2 => "clear", 3 => "destroy", 4 => "set_ss", 5 => "set_si", 6 => "set_is", 7 => "set_ii",
+                    8 => "get_ss", 9 => "get_si", 10 => "get_is", 11 => "get_ii", 12 => "delete_string", 13 => "delete_integer", 14 => "has_string", _ => "has_integer"
+                };
+                return $"rb_handle_{api}({string.Join(", ", handleArgs)})";
             }
         }
         return callName switch

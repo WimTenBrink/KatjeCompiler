@@ -2,10 +2,10 @@ namespace PlmCore;
 
 public sealed class PlmLanguageCore : ILanguageCore
 {
-    private static readonly string[] Words = ["DECLARE", "BYTE", "ADDRESS", "INTEGER", "INT64", "UINT32", "UINT64", "REAL", "BOOLEAN", "PROCEDURE", "DO", "WHILE", "TO", "BY", "END", "IF", "THEN", "ELSE", "CALL", "RETURN", "PRINT", "READ", "AND", "OR", "NOT", "TRUE", "FALSE", "ARG_COUNT", "ARG", "DATETIME_NOW", "JSON_READ_FILE", "JSON_WRITE_FILE", "JSON_WRITE_STRING_FILE", "JSON_GET_STRING", "JSON_GET_NUMBER", "JSON_GET_BOOLEAN", "JSON_ENCODE_STRING", "CRYPTO_SHA1", "CRYPTO_SHA224", "CRYPTO_SHA256", "CRYPTO_BASE64_ENCODE", "CRYPTO_BASE64_DECODE", "CRYPTO_HEX_ENCODE", "CRYPTO_HEX_DECODE", "CRYPTO_CRC32", "PARSE_INT64", "PARSE_UINT64", "FORMAT_INT64", "FORMAT_UINT64", "PARSE_REAL", "FORMAT_REAL", "PARSE_BOOLEAN", "BOOLEAN_TEXT", "STRING_LENGTH", "STRING_COPY", "STRING_CONCAT", "STRING_EQUALS", "STRING_UTF8_VALID", "REGEX_MATCH", "REGEX_SEARCH", "RANDOM_SEED", "RANDOM_UINT32", "RANDOM_RANGE", "RANDOM_REAL"];
+    private static readonly string[] Words = ["DECLARE", "BYTE", "ADDRESS", "INTEGER", "INT64", "UINT32", "UINT64", "REAL", "BOOLEAN", "PROCEDURE", "DO", "WHILE", "TO", "BY", "END", "IF", "THEN", "ELSE", "CALL", "RETURN", "PRINT", "READ", "AND", "OR", "NOT", "TRUE", "FALSE", "ARG_COUNT", "ARG", "DATETIME_NOW", "JSON_READ_FILE", "JSON_WRITE_FILE", "JSON_WRITE_STRING_FILE", "JSON_GET_STRING", "JSON_GET_NUMBER", "JSON_GET_BOOLEAN", "JSON_ENCODE_STRING", "CRYPTO_SHA1", "CRYPTO_SHA224", "CRYPTO_SHA256", "CRYPTO_BASE64_ENCODE", "CRYPTO_BASE64_DECODE", "CRYPTO_HEX_ENCODE", "CRYPTO_HEX_DECODE", "CRYPTO_CRC32", "PARSE_INT64", "PARSE_UINT64", "FORMAT_INT64", "FORMAT_UINT64", "PARSE_REAL", "FORMAT_REAL", "PARSE_BOOLEAN", "BOOLEAN_TEXT", "STRING_LENGTH", "STRING_COPY", "STRING_CONCAT", "STRING_EQUALS", "STRING_UTF8_VALID", "REGEX_MATCH", "REGEX_SEARCH", "RANDOM_SEED", "RANDOM_UINT32", "RANDOM_RANGE", "RANDOM_REAL", "HANDLE_CREATE", "HANDLE_COUNT", "HANDLE_CLEAR", "HANDLE_DESTROY", "HANDLE_SET_II", "HANDLE_GET_II", "HANDLE_DELETE_INTEGER", "HANDLE_HAS_INTEGER", "HANDLE_INTEGER_INTEGER"];
 
     private static readonly SyntaxHighlightingRule[] Rules = [
-        new(@"(?i)\b(ARG_COUNT|ARG|DATETIME_NOW|JSON_[A-Z_]+|CRYPTO_[A-Z0-9_]+|PARSE_[A-Z0-9_]+|FORMAT_[A-Z0-9_]+|BOOLEAN_TEXT|STRING_[A-Z_]+|REGEX_[A-Z_]+|RANDOM_[A-Z0-9_]+)\b", SyntaxTokenCategory.Function),
+        new(@"(?i)\b(ARG_COUNT|ARG|DATETIME_NOW|JSON_[A-Z_]+|CRYPTO_[A-Z0-9_]+|PARSE_[A-Z0-9_]+|FORMAT_[A-Z0-9_]+|BOOLEAN_TEXT|STRING_[A-Z_]+|REGEX_[A-Z_]+|RANDOM_[A-Z0-9_]+|HANDLE_[A-Z0-9_]+)\b", SyntaxTokenCategory.Function),
         new(@"(?i)\b(DECLARE|PROCEDURE|DO|WHILE|TO|BY|END|IF|THEN|ELSE|CALL|RETURN|PRINT|READ)\b", SyntaxTokenCategory.Keyword),
         new(@"(?i)\b(BYTE|ADDRESS|INTEGER|INT64|UINT32|UINT64|REAL|BOOLEAN)\b", SyntaxTokenCategory.Type),
         new("\"(?:\\\\.|[^\"\\\\])*\"", SyntaxTokenCategory.String),
@@ -311,6 +311,26 @@ internal sealed class PlmParser
     private string ParseRuntimeIntrinsic(PlmToken name)
     {
         string intrinsic = name.Text.ToUpperInvariant();
+        if (intrinsic.StartsWith("HANDLE_", StringComparison.Ordinal))
+        {
+            int arity = intrinsic switch
+            {
+                "HANDLE_CREATE" => 1,
+                "HANDLE_COUNT" or "HANDLE_CLEAR" or "HANDLE_DESTROY" => 1,
+                "HANDLE_SET_II" => 3,
+                "HANDLE_GET_II" or "HANDLE_DELETE_INTEGER" or "HANDLE_HAS_INTEGER" => 2,
+                _ => throw Syntax(name, $"Unsupported HandleCore intrinsic '{name.Text}'.")
+            };
+            Expect("(");
+            var arguments = new List<string>(arity);
+            for (int i = 0; i < arity; i++)
+            {
+                if (i > 0) Expect(",");
+                arguments.Add(ParseExpression());
+            }
+            Expect(")");
+            return $"rb_{intrinsic.ToLowerInvariant()}({string.Join(",", arguments)})";
+        }
         Expect("(");
         if (intrinsic is "RANDOM_SEED" or "RANDOM_UINT32" or "RANDOM_RANGE" or "RANDOM_REAL")
         {
@@ -473,7 +493,9 @@ internal sealed class PlmParser
 
     private static bool IsRuntimeIntrinsic(string name) => name.StartsWith("JSON_", StringComparison.OrdinalIgnoreCase)
         || name.StartsWith("CRYPTO_", StringComparison.OrdinalIgnoreCase)
-        || name.ToUpperInvariant() is "PARSE_INT64" or "PARSE_UINT64" or "FORMAT_INT64" or "FORMAT_UINT64"
+        || name.ToUpperInvariant() is "HANDLE_CREATE" or "HANDLE_COUNT" or "HANDLE_CLEAR" or "HANDLE_DESTROY"
+            or "HANDLE_SET_II" or "HANDLE_GET_II" or "HANDLE_DELETE_INTEGER" or "HANDLE_HAS_INTEGER"
+            or "PARSE_INT64" or "PARSE_UINT64" or "FORMAT_INT64" or "FORMAT_UINT64"
             or "PARSE_REAL" or "FORMAT_REAL" or "PARSE_BOOLEAN" or "BOOLEAN_TEXT"
             or "STRING_LENGTH" or "STRING_COPY" or "STRING_CONCAT" or "STRING_EQUALS" or "STRING_UTF8_VALID" or "REGEX_MATCH" or "REGEX_SEARCH"
             or "RANDOM_SEED" or "RANDOM_UINT32" or "RANDOM_RANGE" or "RANDOM_REAL";
@@ -494,6 +516,7 @@ internal sealed class PlmParser
             else if (IsWord(token, "ARG")) Error(token, "ARG(index) returns text and is supported as a PRINT item only.");
             else if (IsWord(token, "TRUE")) left = "1";
             else if (IsWord(token, "FALSE")) left = "0";
+            else if (IsWord(token, "HANDLE_INTEGER_INTEGER")) left = "4";
             else
             {
                 PlmVariable variable = GetVariable(token);

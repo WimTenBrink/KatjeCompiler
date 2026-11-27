@@ -23,6 +23,7 @@ global using TclCore;
 global using RuntimeCore.Arguments;
 global using RuntimeCore.Console;
 global using RuntimeCore.Crypto;
+global using RuntimeCore.Handle;
 global using RuntimeCore.Csv;
 global using RuntimeCore.DateTime;
 global using RuntimeCore.File;

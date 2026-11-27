@@ -1,0 +1,10 @@
+```modula-2
+MODULE HandleDemo;
+VAR H, OK, Value: INTEGER;
+BEGIN
+  H := HANDLE_CREATE(HANDLE_INTEGER_INTEGER);
+  OK := HANDLE_SET_II(H, 42, 99);
+  Value := HANDLE_GET_II(H, 42);
+  OK := HANDLE_DESTROY(H)
+END HandleDemo.
+```

@@ -111,7 +111,8 @@ public sealed record RuntimeCoreDefinition(
     IReadOnlyList<string> ApiFunctions,
     bool RequiresGraphics = false,
     bool RequiresSqliteAmalgamation = false,
-    IReadOnlyList<string>? SupportedLanguageIds = null)
+    IReadOnlyList<string>? SupportedLanguageIds = null,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? ApiFunctionsByLanguage = null)
 {
     public IReadOnlyDictionary<string, RuntimeLanguageBinding> LanguageBindings { get; init; } =
         new Dictionary<string, RuntimeLanguageBinding>(StringComparer.OrdinalIgnoreCase);
@@ -372,6 +373,10 @@ public sealed class RuntimeCoreComposer
             if (!declaredLanguageIds.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(bindings.Keys))
                 throw new ArgumentException($"Runtime core '{core.Definition.Id}' must declare exactly one language binding for each supported language ID.", nameof(cores));
             HashSet<string> apiFunctions = core.Definition.ApiFunctions.ToHashSet(StringComparer.Ordinal);
+            IReadOnlyDictionary<string, IReadOnlyList<string>> languageApiFunctions = core.Definition.ApiFunctionsByLanguage
+                ?? new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+            if (languageApiFunctions.Count > 0 && !languageApiFunctions.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(bindings.Keys))
+                throw new ArgumentException($"Runtime core '{core.Definition.Id}' must declare API function subsets for exactly its supported languages.", nameof(cores));
             foreach ((string languageId, Func<RuntimeLanguageBinding> getBinding) in bindings)
             {
                 RuntimeLanguageBinding binding = getBinding();
@@ -386,7 +391,10 @@ public sealed class RuntimeCoreComposer
                     .Select(member => member.GeneratedCName!)
                     .Distinct(StringComparer.Ordinal)
                     .ToArray();
-                if (!apiFunctions.SetEquals(mappedApiFunctions))
+                HashSet<string> expectedApiFunctions = languageApiFunctions.TryGetValue(languageId, out IReadOnlyList<string>? languageFunctions)
+                    ? languageFunctions.ToHashSet(StringComparer.Ordinal)
+                    : apiFunctions;
+                if (!apiFunctions.IsSupersetOf(expectedApiFunctions) || !expectedApiFunctions.SetEquals(mappedApiFunctions))
                     throw new ArgumentException($"Runtime core '{core.Definition.Id}' has an incomplete or unknown generated-C API mapping for '{languageId}'.", nameof(cores));
             }
         }

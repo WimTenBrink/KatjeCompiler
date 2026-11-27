@@ -747,6 +747,7 @@ public sealed class PascalLanguageCore : ILanguageCore
                 "MOUSE_BUTTON_LEFT" => "1", "MOUSE_BUTTON_MIDDLE" => "2", "MOUSE_BUTTON_RIGHT" => "3",
                 "NETWORK_TCP" => "1", "NETWORK_UDP" => "2", "NETWORK_EVENT_CONNECTED" => "1", "NETWORK_EVENT_DATA" => "2", "NETWORK_EVENT_DISCONNECTED" => "3",
                 "STAT_NORMAL" => "1", "STAT_BINOMIAL" => "2", "STAT_POISSON" => "3",
+                "HANDLE_STRING_STRING" => "1", "HANDLE_STRING_INTEGER" => "2", "HANDLE_INTEGER_STRING" => "3", "HANDLE_INTEGER_INTEGER" => "4",
                 "SERIAL_EVENT_DATA" => "1",
                 "DISK_ATTRIBUTE_DIRECTORY" => "1", "DISK_ATTRIBUTE_HIDDEN" => "2", "DISK_ATTRIBUTE_READ_ONLY" => "4", "DISK_ATTRIBUTE_FILE" => "8",
                 "SERIAL_DEFAULT_BAUD" => "9600", "SERIAL_FAST_BAUD" => "115200",
@@ -770,6 +771,7 @@ public sealed class PascalLanguageCore : ILanguageCore
                 ? expression.Code
                 : throw new LanguageSyntaxException(new LanguageDiagnostic($"Function '{function.Text}' requires a string argument at position {index + 1}.", function.Line, function.Column));
             if (TryTranslateStatisticFunction(function, args, out Expression statisticCall)) return statisticCall;
+            if (TryTranslateHandleFunction(function, args, out Expression handleCall)) return handleCall;
             return name switch
             {
                 "sin" or "cos" or "tan" or "atan" or "arctan" or "asin" or "arcsin" or "acos" or "arccos" or "sqrt" or "log" or "log10" or "ln" or "exp" or "fabs" or "floor" or "ceil" or "round" or "trunc" or "abs" when args.Count == 1 => new Expression(name switch
@@ -955,6 +957,35 @@ public sealed class PascalLanguageCore : ILanguageCore
                 "crc32" when args.Count == 1 => new Expression($"rb_crypto_crc32_text({StringArg(0)})"),
                 _ => TranslateUserFunction(function, args)
             };
+        }
+
+        private static bool TryTranslateHandleFunction(Token function, IReadOnlyList<Expression> arguments, out Expression result)
+        {
+            string[] names = ["create", "count", "clear", "destroy", "setstringstring", "setstringinteger", "setintegerstring", "setintegerinteger", "getstringstring", "getstringinteger", "getintegerstring", "getintegerinteger", "deletestringkey", "deleteintegerkey", "hasstringkey", "hasintegerkey"];
+            int[] arities = [1,1,1,1,3,3,3,3,2,2,2,2,2,2,2,2];
+            string name = function.Text.ToLowerInvariant();
+            int index = name.StartsWith("handle", StringComparison.Ordinal) ? Array.IndexOf(names, name[6..]) : -1;
+            if (index < 0) { result = default; return false; }
+            if (arguments.Count != arities[index])
+                throw new LanguageSyntaxException(new LanguageDiagnostic($"Function '{function.Text}' expects {arities[index]} argument(s), but received {arguments.Count}.", function.Line, function.Column));
+            int[] stringArguments = index switch
+            {
+                4 => [1, 2],
+                5 or 8 or 9 or 12 or 14 => [1],
+                6 => [2],
+                _ => []
+            };
+            for (int argumentIndex = 0; argumentIndex < arguments.Count; argumentIndex++)
+            {
+                bool expectsString = stringArguments.Contains(argumentIndex);
+                if (arguments[argumentIndex].IsString != expectsString)
+                    throw new LanguageSyntaxException(new LanguageDiagnostic(
+                        $"Function '{function.Text}' requires a {(expectsString ? "string" : "numeric")} argument at position {argumentIndex + 1}.",
+                        function.Line, function.Column));
+            }
+            string[] apiNames = ["create", "count", "clear", "destroy", "set_ss", "set_si", "set_is", "set_ii", "get_ss", "get_si", "get_is", "get_ii", "delete_string", "delete_integer", "has_string", "has_integer"];
+            result = new Expression($"rb_handle_{apiNames[index]}({string.Join(", ", arguments.Select(argument => argument.Code))})", index is 8 or 10);
+            return true;
         }
 
         private static bool TryTranslateStatisticFunction(Token function, IReadOnlyList<Expression> arguments, out Expression result)

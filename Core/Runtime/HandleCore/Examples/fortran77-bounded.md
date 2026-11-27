@@ -1,0 +1,9 @@
+```fortran
+      PROGRAM HANDLEDEMO
+      INTEGER H, OK, VALUE
+      H = HANDLE_CREATE(HANDLE_INTEGER_INTEGER)
+      OK = HANDLE_SET_II(H, 42, 99)
+      VALUE = HANDLE_GET_II(H, 42)
+      OK = HANDLE_DESTROY(H)
+      END
+```

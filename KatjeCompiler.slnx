@@ -53,6 +53,7 @@
     <Project Path="Core/MathCore/MathCore.csproj" />
     <Project Path="Core/Runtime/BooleansCore/BooleansCore.csproj" />
     <Project Path="Core/Runtime/FloatingPointCore/FloatingPointCore.csproj" />
+    <Project Path="Core/Runtime/HandleCore/HandleCore.csproj" />
     <Project Path="Core/Runtime/IntegersCore/IntegersCore.csproj" />
     <Project Path="Core/Runtime/NetworkEventCore/NetworkEventCore.csproj" />
     <Project Path="Core/Runtime/RandomCore/RandomCore.csproj" />

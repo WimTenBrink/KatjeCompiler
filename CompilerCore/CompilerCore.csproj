@@ -41,6 +41,7 @@
     <ProjectReference Include="..\Core\SQLiteCore\SQLiteCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\IntegersCore\IntegersCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\FloatingPointCore\FloatingPointCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\HandleCore\HandleCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\BooleansCore\BooleansCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\StringsCore\StringsCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\RegexCore\RegexCore.csproj" />

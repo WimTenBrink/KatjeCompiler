@@ -1,0 +1,6 @@
+```lisp
+(define h (HANDLE_CREATE HANDLE_INTEGER_INTEGER))
+(HANDLE_SET_II h 42 99)
+(define value (HANDLE_GET_II h 42))
+(HANDLE_DESTROY h)
+```
