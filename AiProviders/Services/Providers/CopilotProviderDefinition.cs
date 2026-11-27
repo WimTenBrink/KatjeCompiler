@@ -1,4 +1,0 @@
-namespace KatjeCompiler.AI.Providers;
-
-public sealed class CopilotProviderDefinition() : OpenAiCompatibleProviderDefinition(
-    AiProviderKey.Copilot, "Copilot", "https://api.githubcopilot.com", supportsJsonResponseFormat: false);

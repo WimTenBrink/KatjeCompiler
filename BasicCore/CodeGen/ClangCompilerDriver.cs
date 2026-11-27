@@ -79,20 +79,21 @@ public sealed class ClangCompilerDriver
         }
         if (UsesWsl)
         {
-            List<string> arguments = ["-std=c11", "-D_POSIX_C_SOURCE=200809L", "-Os", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections", "-s", "-static", "-Wall", "-Wextra"];
+            List<string> arguments = ["-std=c11", "-D_POSIX_C_SOURCE=200809L", "-Os", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections", "-s", "-Wall", "-Wextra"];
+            if (!usesGraphics) arguments.Add("-static");
             if (usesSqlite) arguments.AddRange(SqliteDefines.Select(value => "-D" + value));
             arguments.Add(compilerSource);
             if (usesSqlite) arguments.Add(CompilerPath(sqliteSource));
-            arguments.Add("-lm");
-            arguments.AddRange(["-o", compilerOutput]);
             if (usesGraphics)
             {
-                arguments.Add("-lSDL2");
                 string? includeDirectory = _sdlIncludeDirectory ?? Environment.GetEnvironmentVariable("SDL2_INCLUDE_DIR");
                 if (!string.IsNullOrWhiteSpace(includeDirectory)) arguments.AddRange(["-I", CompilerPath(includeDirectory)]);
                 string? libraryDirectory = _sdlLibraryDirectory ?? Environment.GetEnvironmentVariable("SDL2_LIB_DIR");
                 if (!string.IsNullOrWhiteSpace(libraryDirectory)) arguments.AddRange(["-L", CompilerPath(libraryDirectory)]);
+                arguments.AddRange(["-Wl,-Bdynamic", "-lSDL2"]);
             }
+            arguments.Add("-lm");
+            arguments.AddRange(["-o", compilerOutput]);
             return await RunCompilerAsync(CreateStartInfo(arguments), output, cancellationToken).ConfigureAwait(false);
         }
 
@@ -120,20 +121,43 @@ public sealed class ClangCompilerDriver
         }
 
         List<string> linkArguments = [.. common];
-        if (IsWindowsTarget(TargetTriple)) linkArguments.AddRange(["-static", "-Wl,/OPT:REF,/OPT:ICF"]);
-        else linkArguments.AddRange(["-Wl,--gc-sections", "-s", "-static"]);
+        bool windowsTarget = IsWindowsTarget(TargetTriple);
+        if (windowsTarget) linkArguments.AddRange(["-static", "-Wl,/OPT:REF,/OPT:ICF"]);
+        else
+        {
+            linkArguments.AddRange(["-Wl,--gc-sections", "-s"]);
+            if (!usesGraphics) linkArguments.Add("-static");
+        }
         linkArguments.AddRange([.. linkObjects, "-o", compilerOutput]);
-        if (!IsWindowsTarget(TargetTriple)) linkArguments.Add("-lm");
         if (usesGraphics)
         {
-            linkArguments.Add("-lSDL2");
             string? includeDirectory = _sdlIncludeDirectory ?? Environment.GetEnvironmentVariable("SDL2_INCLUDE_DIR");
             if (!string.IsNullOrWhiteSpace(includeDirectory)) linkArguments.AddRange(["-I", CompilerPath(includeDirectory)]);
             string? libraryDirectory = _sdlLibraryDirectory ?? Environment.GetEnvironmentVariable("SDL2_LIB_DIR");
             if (!string.IsNullOrWhiteSpace(libraryDirectory)) linkArguments.AddRange(["-L", CompilerPath(libraryDirectory)]);
+            if (!windowsTarget) linkArguments.Add("-Wl,-Bdynamic");
+            linkArguments.Add("-lSDL2");
         }
+        if (!windowsTarget) linkArguments.Add("-lm");
         ClangCompilationResult link = await RunCompilerAsync(CreateStartInfo(linkArguments), output, cancellationToken).ConfigureAwait(false);
+        if (link.Succeeded && usesGraphics && !UsesWsl && IsWindowsTarget(TargetTriple))
+            CopySdl2Runtime(output);
         return new ClangCompilationResult(output, link.ExitCode, compile.StandardOutput + link.StandardOutput, compile.StandardError + link.StandardError);
+    }
+
+    private void CopySdl2Runtime(string executablePath)
+    {
+        string? libraryDirectory = _sdlLibraryDirectory ?? Environment.GetEnvironmentVariable("SDL2_LIB_DIR");
+        if (string.IsNullOrWhiteSpace(libraryDirectory))
+            throw new InvalidOperationException("SDL2 graphics linked, but its library directory is not configured, so SDL2.dll cannot be staged beside the executable.");
+
+        string runtimePath = Path.Combine(libraryDirectory, "SDL2.dll");
+        if (!File.Exists(runtimePath))
+            throw new FileNotFoundException("SDL2 graphics linked, but SDL2.dll was not found in the configured library directory.", runtimePath);
+
+        string destination = Path.Combine(Path.GetDirectoryName(executablePath)!, "SDL2.dll");
+        if (!string.Equals(Path.GetFullPath(runtimePath), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase))
+            File.Copy(runtimePath, destination, overwrite: true);
     }
 
     public async Task<ClangCompilationResult> GenerateAssemblyAsync(string cSourcePath, string assemblyPath, bool usesGraphics,

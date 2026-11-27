@@ -55,7 +55,11 @@ public sealed class SingleFileCEmitter
         Line("#define __basic_scanf scanf");
         Line("#define __basic_fscanf fscanf");
         Line("#endif");
-        if (_program.UsesGraphics) Line("#include <SDL2/SDL.h>");
+        if (_program.UsesGraphics)
+        {
+            Line("#define SDL_MAIN_HANDLED");
+            Line("#include <SDL2/SDL.h>");
+        }
         Line();
         if (_program.UsesGraphics)
         {
@@ -185,6 +189,7 @@ public sealed class SingleFileCEmitter
         Line("SDL_Event e; while (SDL_PollEvent(&e)) if (e.type==SDL_QUIT) __graphics_open=0;");
         _indent--; Line("}");
         Line("static void __init_graphics(void) {"); _indent++;
+        Line("SDL_SetMainReady();");
         Line("if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, \"SDL_Init failed: %s\\n\", SDL_GetError()); exit(2); }");
         Line("__window=SDL_CreateWindow(\"KatjeCompiler Program\",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,BASIC_WIDTH,BASIC_HEIGHT,SDL_WINDOW_SHOWN); if(!__window){fprintf(stderr,\"SDL window failed: %s\\n\",SDL_GetError());exit(2);}");
         Line("__renderer=SDL_CreateRenderer(__window,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC); if(!__renderer) __renderer=SDL_CreateRenderer(__window,-1,0); if(!__renderer){fprintf(stderr,\"SDL renderer failed: %s\\n\",SDL_GetError());exit(2);}");

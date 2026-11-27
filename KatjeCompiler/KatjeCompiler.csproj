@@ -11,20 +11,27 @@
     <RootNamespace>KatjeCompiler</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\SharedLibraries\Desktop.Browser\Desktop.Browser.csproj" />
-    <ProjectReference Include="..\SharedLibraries\Desktop.Logging\Desktop.Logging.csproj" />
-    <ProjectReference Include="..\SharedLibraries\Desktop.WinForms\Desktop.WinForms.csproj" />
-    <ProjectReference Include="..\Documents\KatjeCompiler.Documents.csproj" />
-    <ProjectReference Include="..\AiProviders\KatjeCompiler.AI.csproj" />
     <ProjectReference Include="..\CompilerCore\CompilerCore.csproj" />
     <ProjectReference Include="..\LanguageCore\LanguageCore.csproj" />
     <ProjectReference Include="..\Core\RuntimeCore\RuntimeCore.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FastColoredTextBox.NET10" />
+    <PackageReference Include="Google.GenAI" />
+    <PackageReference Include="Markdig" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Web.WebView2" />
+    <PackageReference Include="NAudio" />
+    <PackageReference Include="OpenAI" />
     <PackageReference Include="Serilog" />
     <PackageReference Include="Serilog.Sinks.File" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Manual.md" CopyToOutputDirectory="PreserveNewest" />

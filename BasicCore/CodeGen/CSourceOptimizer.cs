@@ -263,6 +263,9 @@ public static class CSourceOptimizer
 
     private static string NormalizeIncludes(string source, bool preserveSourceIncludes)
     {
+        const string sdlMainHandledPattern = "(?m)^[ \\t]*#define[ \\t]+SDL_MAIN_HANDLED[ \\t]*(?:\\r?\\n)?";
+        bool handlesSdlMain = Regex.IsMatch(source, sdlMainHandledPattern, RegexOptions.CultureInvariant);
+        source = Regex.Replace(source, sdlMainHandledPattern, string.Empty, RegexOptions.CultureInvariant);
         string withoutIncludes = Regex.Replace(source,
             "(?m)^[ \\t]*#include[ \\t]+(?:<[^>\\r\\n]+>|\"[^\"\\r\\n]+\")[ \\t]*(?:\\r?\\n)?", string.Empty,
             RegexOptions.CultureInvariant);
@@ -273,8 +276,9 @@ public static class CSourceOptimizer
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Where(include => preserveSourceIncludes || IsHeaderUsed(include, code))
             .ToArray();
-        if (includes.Length == 0) return withoutIncludes.TrimStart('\r', '\n');
-        return string.Join(Environment.NewLine, includes) + Environment.NewLine + withoutIncludes.TrimStart('\r', '\n');
+        string prefix = handlesSdlMain ? "#define SDL_MAIN_HANDLED" + Environment.NewLine : string.Empty;
+        if (includes.Length == 0) return prefix + withoutIncludes.TrimStart('\r', '\n');
+        return prefix + string.Join(Environment.NewLine, includes) + Environment.NewLine + withoutIncludes.TrimStart('\r', '\n');
     }
 
     private static bool IsHeaderUsed(string include, string code)

@@ -4,7 +4,7 @@
 **Company / Organization:** Knowledge And Technology Joyfully Engaged (Katje)  
 **Architecture Paradigm:** Strict Non-Modal Multiple Document Interface (MDI)
 
-**WinForms application base:** Use `Browser/Browser.csproj` as the starting project file for every new WinForms application in this solution. Copy it into the new application folder, then update the application identity, icon, references, documentation links, and publish script. Reuse shared libraries and keep product-specific behavior in the new app.
+**WinForms application base:** Use `KatjeCompiler/KatjeCompiler.csproj` as the starting project file for the KatjeCompiler application. Keep browser, logging, WinForms, AI-provider, and document code organized in their existing application folders and namespaces; keep language/runtime cores as separate projects.
 
 ---
 
@@ -18,8 +18,8 @@
 * **Reuse project:** If the project Browser.csproj is available, use it as a starting point for new WinForms applications.
 
 ### 1.0 KatjeCompiler Core architecture
-* `C:\Projects\KatjeCompiler` (`KatjeCompiler.slnx`) owns the KatjeCompiler IDE, its language/runtime cores, and the support projects under `SharedLibraries/`. KatjeCompiler must build without a sibling KatjeShared checkout.
-* KatjeCompiler uses `https://gitrepos.org/katje/KatjeCompiler.git`. Components needed from KatjeShared are maintained as solution-local copies under `SharedLibraries/`; do not add project references outside this repository. NuGet dependencies remain package references and are restored normally.
+* `C:\Projects\KatjeCompiler` (`KatjeCompiler.slnx`) owns the KatjeCompiler IDE (including its browser, logging, WinForms, AI, and document features), its language/runtime cores, and `CompilerCore`. KatjeCompiler must build without a sibling KatjeShared checkout.
+* KatjeCompiler uses `https://gitrepos.org/katje/KatjeCompiler.git`. Components needed from KatjeShared are maintained as solution-local code under the `KatjeCompiler/` application folders; do not add project references outside this repository. Keep NuGet package versions in `Directory.Packages.props` and reference packages directly from consuming projects.
 * Group language Core projects under the solution folder `/Core/Language/` and runtime Core projects under `/Core/Runtime/`; keep their established project paths and do not mix the two groups.
 * `LanguageCore` is the merged language-contract and registry library. It must not reference individual language implementation projects. Individual `ILanguageCore` implementations remain in separate assemblies and reference `LanguageCore`.
 * `RuntimeCore` is the merged runtime-contract and composer library. It must not reference individual runtime implementation projects. Individual `IRuntimeCore` implementations remain in separate assemblies and reference `RuntimeCore`.
@@ -195,7 +195,7 @@ All MDI child forms must inherit from a standardized `BaseMdiDocumentForm` that 
 Every generated application must include three foundational non-modal MDI documents accessible from the main Menu/Toolbar (and triggered automatically where applicable):
 
 ### 5.1 Shared System Information & Application Diagnostics Document (`SystemInformationDocumentForm`)
-A multi-tabbed diagnostic document modeled after Windows Task Manager, implemented once in `Desktop.WinForms` and exposed from every application's menu and toolbar:
+A multi-tabbed diagnostic document modeled after Windows Task Manager, implemented in `KatjeCompiler/UI` and exposed from the KatjeCompiler menu and toolbar:
 * **Tab 1 — System information:** Computer/hardware identity, OS, installed memory, application identity/version, process ID/start time, and current managed-heap summary.
 * **Tab 2 — CPU:** Live application CPU normalized to total machine capacity plus system utilization charts for each logical processor.
 * **Tab 3 — Networks:** Per-adapter status, addresses, cumulative send/receive counters, live traffic rates, and history graphs.

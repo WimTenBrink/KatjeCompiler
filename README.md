@@ -6,7 +6,7 @@ The IDE supports BASIC, C, Pascal, Fortran 77, ALGOL 60, Forth, B, BCPL, AWK, Li
 
 ## Repository layout
 
-This solution is self-contained with respect to the KatjeShared solution. The support projects used by KatjeCompiler live under `SharedLibraries/` and are built from this repository; no sibling KatjeShared checkout is required. Projects declare their directly used NuGet packages, with versions centralized in `Directory.Packages.props`; NuGet package restore is still required.
+This solution is self-contained with respect to the KatjeShared solution. Browser, logging, WinForms, AI-provider, and document code is compiled into the `KatjeCompiler` application project; no sibling KatjeShared checkout is required. Projects declare their directly used NuGet packages, with versions centralized in `Directory.Packages.props`; NuGet package restore is still required.
 
 Build from this checkout with:
 

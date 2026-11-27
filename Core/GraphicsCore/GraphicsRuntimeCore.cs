@@ -44,6 +44,7 @@ public sealed class GraphicsRuntimeCore : IRuntimeCore
         ]);
 
     public string GetSourceTemplate(RuntimeCoreContext context) => $$"""
+        #define SDL_MAIN_HANDLED
         #include <SDL2/SDL.h>
         #include <stdlib.h>
         #include <stdint.h>
@@ -83,7 +84,7 @@ public sealed class GraphicsRuntimeCore : IRuntimeCore
         }
         static int rb_graphics_mode(int width, int height) {
             if (width < 1 || height < 1 || width > 8192 || height > 8192) return 0;
-            if (!rb_graphics_open && SDL_Init(SDL_INIT_VIDEO) != 0) return 0;
+            if (!rb_graphics_open) { SDL_SetMainReady(); if (SDL_Init(SDL_INIT_VIDEO) != 0) return 0; }
             rb_graphics_init_palette();
             if (rb_graphics_texture) SDL_DestroyTexture(rb_graphics_texture);
             if (rb_graphics_renderer) SDL_DestroyRenderer(rb_graphics_renderer);
