@@ -3,7 +3,7 @@ namespace KatjeCompiler.Core;
 public sealed class BasicLanguageCore : ILanguageCore
 {
     private static readonly string[] Words = [
-        "LET", "DIM", "PRINT", "IF", "THEN", "ELSE", "GOTO", "GOSUB", "RETURN", "FOR", "TO", "STEP", "NEXT", "WHILE", "WEND", "DATA", "READ", "RESTORE", "PAUSE", "END", "STOP", "CLS", "INK", "PAPER", "COLOR", "LOCATE", "SCREEN", "INPUT", "OPEN", "CLOSE", "REM", "ABS", "INT", "SGN", "SQR", "SQRT", "SIN", "COS", "TAN", "ATN", "ASIN", "ACOS", "LOG", "LOG10", "LN", "EXP", "POWER", "POW", "FLOOR", "CEIL", "ROUND", "TRUNC", "RND", "RANDOMSEED", "RANDOMUINT32", "RANDOMRANGE", "RANDOMREAL", "UTF8VALID", "LEN", "LEFT$", "RIGHT$", "MID$", "CHR$", "ASC", "STR$", "VAL"
+        "LET", "DIM", "PRINT", "IF", "THEN", "ELSE", "GOTO", "GOSUB", "RETURN", "FOR", "TO", "STEP", "NEXT", "WHILE", "WEND", "DATA", "READ", "RESTORE", "PAUSE", "END", "STOP", "CLS", "INK", "PAPER", "COLOR", "LOCATE", "SCREEN", "INPUT", "OPEN", "CLOSE", "REM", "ABS", "INT", "SGN", "SQR", "SQRT", "SIN", "COS", "TAN", "ATN", "ASIN", "ACOS", "LOG", "LOG10", "LN", "EXP", "POWER", "POW", "FLOOR", "CEIL", "ROUND", "TRUNC", "RND", "RANDOMSEED", "RANDOMUINT32", "RANDOMRANGE", "RANDOMREAL", "UTF8VALID", "PARSEDOUBLE", "FORMATDOUBLE$", "BOOLEAN$", "FORMATINT64$", "FORMATUINT64$", "LEN", "LEFT$", "RIGHT$", "MID$", "CHR$", "ASC", "STR$", "VAL"
     ];
 
     private static readonly SyntaxHighlightingRule[] Rules = [

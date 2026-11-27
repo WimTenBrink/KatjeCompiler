@@ -3,8 +3,8 @@
 ## basic
 
 ```basic
-DIM value AS LONG
-IF PARSEINT64("42", value) THEN PRINT FORMATINT64$(value)
+LET status = FORMATINT64$(42, output$, 32)
+PRINT output$
 ```
 
 ## c
@@ -21,7 +21,7 @@ int main(void) { int64_t value; char text[32]; if (!rb_integer_parse_i64("42", &
 program IntegerExample;
 var value: Int64;
 begin
-  if ParseInt64('42', value) then writeln(FormatInt64(value));
+  if ParseInt64('42', value) then writeln(value);
 end.
 ```
 
@@ -44,12 +44,10 @@ END;
 MODULE IntegerExample;
 IMPORT InOut;
 VAR Value: INTEGER64;
-    Text: ARRAY [0..31] OF CHAR;
     Status: INTEGER;
 BEGIN
   Status := PARSE_INT64("42", Value);
-  Status := FORMAT_INT64(Value, Text, 32);
-  InOut.WriteString(Text);
+  InOut.WriteInt(Value, 0);
   InOut.WriteLn;
 END IntegerExample.
 ```

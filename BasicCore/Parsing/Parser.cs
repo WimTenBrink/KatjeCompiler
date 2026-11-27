@@ -8,7 +8,8 @@ public sealed class Parser
     private static readonly HashSet<string> BuiltInFunctions = new(StringComparer.OrdinalIgnoreCase)
     {
         "ABS", "INT", "SGN", "SQR", "SQRT", "SIN", "COS", "TAN", "ATN", "ASIN", "ACOS", "LOG", "LOG10", "LN", "EXP", "POWER", "POW", "FLOOR", "CEIL", "ROUND", "TRUNC", "RND", "RANDOMSEED", "RANDOMUINT32", "RANDOMRANGE", "RANDOMREAL", "LEN", "LEFT$", "RIGHT$",
-        "MID$", "CHR$", "ASC", "STR$", "VAL", "UTF8VALID", "POINT", "EOF", "ARGCOUNT", "ARGV$", "JSONLOAD$", "JSONGET$", "JSONENCODE$", "JSONWRITE", "DATETIME", "DATEFORMAT$", "SHA1$", "SHA256$", "BASE64$", "BASE64DECODE$", "HEX$", "HEXDECODE$", "CRC32"
+        "MID$", "CHR$", "ASC", "STR$", "VAL", "UTF8VALID", "POINT", "EOF", "ARGCOUNT", "ARGV$", "JSONLOAD$", "JSONGET$", "JSONENCODE$", "JSONWRITE", "DATETIME", "DATEFORMAT$", "SHA1$", "SHA256$", "BASE64$", "BASE64DECODE$", "HEX$", "HEXDECODE$", "CRC32",
+        "PARSEDOUBLE", "FORMATDOUBLE$", "BOOLEAN$", "FORMATINT64$", "FORMATUINT64$"
     };
     private static readonly HashSet<string> ZeroArgumentFunctions = new(StringComparer.OrdinalIgnoreCase) { "ARGCOUNT", "DATETIME", "RND", "RANDOMUINT32", "RANDOMREAL" };
 

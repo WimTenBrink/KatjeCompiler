@@ -19,7 +19,9 @@ end.
 
 ```fortran
       PROGRAM CONSOLEEXAMPLE
-      PRINT *, 'Hello from ConsoleCore'
+      INTEGER VALUE
+      VALUE = 42
+      PRINT *, VALUE
       END PROGRAM CONSOLEEXAMPLE
 ```
 
@@ -27,7 +29,7 @@ end.
 
 ```algol
 BEGIN
-    PRINT("Hello from ConsoleCore");
+    PRINT(42);
 END.
 ```
 

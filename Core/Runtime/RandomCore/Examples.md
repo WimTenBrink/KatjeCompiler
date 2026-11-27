@@ -3,7 +3,7 @@
 ## basic
 
 ```basic
-RANDOMSEED(42)
+LET status = RANDOMSEED(42)
 PRINT RANDOMRANGE(1, 6)
 ```
 
@@ -27,8 +27,9 @@ end.
 ## plm-bounded
 
 ```plm
+DECLARE status INTEGER;
 DO;
-    RANDOM_SEED(42);
+    status := RANDOM_SEED(42);
     PRINT(RANDOM_RANGE(1, 6));
 END;
 ```
@@ -38,8 +39,9 @@ END;
 ```modula2
 MODULE RandomExample;
 IMPORT InOut;
+VAR Status: INTEGER;
 BEGIN
-  RANDOM_SEED(42);
+  Status := RANDOM_SEED(42);
   InOut.WriteInt(RANDOM_RANGE(1, 6), 0);
   InOut.WriteLn;
 END RandomExample.

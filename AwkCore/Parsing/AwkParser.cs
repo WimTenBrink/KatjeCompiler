@@ -131,6 +131,17 @@ internal sealed class AwkParser(IReadOnlyList<AwkToken> tokens)
             return expression;
         }
         AwkToken token = Advance();
+        if (token.Kind == AwkTokenKind.Identifier && Match("("))
+        {
+            List<AwkExpression> arguments = [];
+            if (!Check(")"))
+            {
+                arguments.Add(ParseExpression());
+                while (Match(",")) arguments.Add(ParseExpression());
+            }
+            Expect(")");
+            return new AwkCall(token.Text, arguments);
+        }
         return token.Kind switch
         {
             AwkTokenKind.Number => new AwkNumber(token.Text),
@@ -141,7 +152,7 @@ internal sealed class AwkParser(IReadOnlyList<AwkToken> tokens)
                 _ => new AwkVariable(token.Text)
             },
             AwkTokenKind.Record => new AwkRecord(),
-            _ => throw Error(token, "Expected a number, string, variable, $0, or parenthesized expression.")
+            _ => throw Error(token, "Expected a number, string, variable, function call, $0, or parenthesized expression.")
         };
     }
 

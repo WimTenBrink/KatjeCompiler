@@ -1,0 +1,5 @@
+# CsvCore runtime for C
+
+This reference documents the CsvCore runtime as exposed to the C language core ('c'). Its language-specific names, signatures, generated C mappings, and example are listed below. Runtime helpers are included only when referenced by the program.
+
+C programs can use `rb_csv_parse(line, delimiter, fields, capacity)`, `rb_csv_write_field(text, delimiter)`, `rb_csv_write_delimiter(delimiter)`, and `rb_csv_write_newline()`; only languages with CsvCore bindings can use these helpers. The parser edits the supplied NUL-terminated record in place, strips a trailing LF/CRLF record terminator, and stores pointers to each field in the caller's array. It returns the number of fields or `-1` if quoting is malformed or the field array is too small. The writer quotes fields containing the selected delimiter, quotes, or line breaks and doubles embedded quotes. Console output is flushed immediately. See [native-language examples](../../RuntimeCore/LanguageExamples.md#csvcore) for the C API and the separate SQL pipeline syntax; other language frontends do not currently bind CsvCore.

@@ -2,6 +2,14 @@ namespace AwkCore.CodeGen;
 
 internal sealed class AwkCGenerator
 {
+    private static readonly HashSet<string> StringReturningFunctions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "rb_args_get", "rb_args_option", "rb_env_get", "rb_json_load", "rb_json_get_text",
+        "rb_json_encode", "rb_json_get_string_path", "rb_crypto_base64_text", "rb_crypto_base64_decode_text",
+        "rb_crypto_hex_text", "rb_crypto_hex_decode_text", "rb_crypto_sha1_text", "rb_crypto_sha224_text",
+        "rb_crypto_sha256_text", "rb_hash_sha256_hex", "rb_base64_encode", "rb_base64_decode",
+        "rb_datetime_format_value", "rb_time_iso8601"
+    };
     private readonly HashSet<string> _variables = new(StringComparer.Ordinal);
     private readonly StringBuilder _output = new();
     private int _indent;
@@ -144,6 +152,7 @@ internal sealed class AwkCGenerator
         AwkString text => StringLiteral(text.Value),
         AwkVariable variable => VariableName(variable.Name),
         AwkRecord => "__awk_record",
+        AwkCall call => $"{call.Name}({string.Join(", ", call.Arguments.Select(Expression))})",
         AwkUnary unary when IsString(unary.Operand) => throw new FormatException("Unary numeric operators cannot be applied to strings or $0."),
         AwkUnary unary => $"({unary.Operator}{Expression(unary.Operand)})",
         AwkBinary { Operator: "==" or "!=" } binary when IsString(binary.Left) && IsString(binary.Right) =>
@@ -158,7 +167,8 @@ internal sealed class AwkCGenerator
         _ => throw new InvalidOperationException($"Unsupported AWK expression node: {expression.GetType().Name}.")
     };
 
-    private static bool IsString(AwkExpression expression) => expression is AwkString or AwkRecord;
+    private static bool IsString(AwkExpression expression) => expression is AwkString or AwkRecord
+        || expression is AwkCall call && StringReturningFunctions.Contains(call.Name);
 
     private string Condition(AwkExpression expression) => IsString(expression)
         ? $"(*{Expression(expression)} != '\\0')"
@@ -196,6 +206,9 @@ internal sealed class AwkCGenerator
         switch (expression)
         {
             case AwkVariable variable when variable.Name != "NR": _variables.Add(variable.Name); break;
+            case AwkCall call:
+                foreach (AwkExpression argument in call.Arguments) Collect(argument);
+                break;
             case AwkUnary unary: Collect(unary.Operand); break;
             case AwkBinary binary: Collect(binary.Left); Collect(binary.Right); break;
         }

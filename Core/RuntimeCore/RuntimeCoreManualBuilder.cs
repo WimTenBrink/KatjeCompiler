@@ -11,7 +11,7 @@ public static class RuntimeCoreManualBuilder
         if (!core.LanguageBindings.TryGetValue(language, out Func<RuntimeLanguageBinding>? getBinding))
             throw new ArgumentException($"Runtime core '{core.Definition.Name}' does not support language '{language}'.", nameof(language));
 
-        string manual = ReadResource(core, ".Manual.md", "Markdown manual");
+        string manual = ReadLanguageResource(core, "Manual", language, "Markdown manual");
         RuntimeLanguageBinding binding = getBinding();
         var result = new StringBuilder(manual.TrimEnd());
         result.AppendLine().AppendLine().Append("## ").Append(language).AppendLine(" language binding").AppendLine();
@@ -50,25 +50,21 @@ public static class RuntimeCoreManualBuilder
         if (!core.LanguageBindings.ContainsKey(language))
             throw new ArgumentException($"Runtime core '{core.Definition.Name}' does not support language '{language}'.", nameof(language));
 
-        string resource = ReadResource(core, ".Examples.md", "language-specific code examples");
-        Match section = Regex.Match(resource,
-            $"(?ms)^##[ \\t]+{Regex.Escape(language)}[ \\t]*\\r?\\n(?<body>.*?)(?=^##[ \\t]+|\\z)",
-            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
-        if (!section.Success)
-            throw new InvalidOperationException($"Runtime core '{core.Definition.Name}' has no example resource for language '{language}'.");
-        Match code = Regex.Match(section.Groups["body"].Value, "(?ms)^```[^\\r\\n]*\\r?\\n(?<code>.*?)^```[ \\t]*$", RegexOptions.CultureInvariant);
+        string resource = ReadLanguageResource(core, "Examples", language, "code example");
+        Match code = Regex.Match(resource, "(?s)```[^\\r\\n]*\\r?\\n(?<code>.*?)```", RegexOptions.CultureInvariant);
         if (!code.Success || string.IsNullOrWhiteSpace(code.Groups["code"].Value))
-            throw new InvalidOperationException($"Runtime core '{core.Definition.Name}' has an empty or malformed example for language '{language}'.");
+            throw new InvalidOperationException($"Runtime core '{core.Definition.Name}' has an empty or malformed example resource for language '{language}'.");
         return code.Groups["code"].Value.TrimEnd();
     }
 
-    private static string ReadResource(IRuntimeCore core, string suffix, string description)
+    private static string ReadLanguageResource(IRuntimeCore core, string folder, string language, string description)
     {
         Assembly assembly = core.GetType().Assembly;
+        string suffix = $".{folder}.{language}.md";
         string? resourceName = assembly.GetManifestResourceNames()
             .SingleOrDefault(name => name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
         if (resourceName is null)
-            throw new InvalidOperationException($"Runtime core '{core.Definition.Name}' does not contain its embedded {description} resource.");
+            throw new InvalidOperationException($"Runtime core '{core.Definition.Name}' does not contain its embedded {description} resource for language '{language}'.");
         using Stream stream = assembly.GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException($"Embedded resource '{resourceName}' could not be opened.");
         using var reader = new StreamReader(stream, Encoding.UTF8);

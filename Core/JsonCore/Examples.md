@@ -3,8 +3,7 @@
 ## basic
 
 ```basic
-LET document$ = "{\"user\":\"Ada\"}"
-PRINT JSONGET$(document$, "user")
+PRINT JSONGET$(JSONLOAD$("settings.json"), "user")
 ```
 
 ## c
@@ -68,5 +67,5 @@ if (JSON_GET_STRING("{\"user\":\"Ada\"}", "user", user, sizeof user)) {
 ## awk-bounded
 
 ```awk
-BEGIN { print JSONGET$("{\"user\":\"Ada\"}", "user") }
+BEGIN { print rb_json_get_text("{\"user\":\"Ada\"}", "user") }
 ```

@@ -1,0 +1,7 @@
+```fortran
+      PROGRAM CONSOLEEXAMPLE
+      INTEGER VALUE
+      VALUE = 42
+      PRINT *, VALUE
+      END PROGRAM CONSOLEEXAMPLE
+```

@@ -15,5 +15,6 @@ internal sealed record AwkNumber(string Value) : AwkExpression;
 internal sealed record AwkString(string Value) : AwkExpression;
 internal sealed record AwkVariable(string Name) : AwkExpression;
 internal sealed record AwkRecord : AwkExpression;
+internal sealed record AwkCall(string Name, IReadOnlyList<AwkExpression> Arguments) : AwkExpression;
 internal sealed record AwkUnary(string Operator, AwkExpression Operand) : AwkExpression;
 internal sealed record AwkBinary(AwkExpression Left, string Operator, AwkExpression Right) : AwkExpression;

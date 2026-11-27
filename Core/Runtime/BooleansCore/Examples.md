@@ -17,8 +17,9 @@ int main(void) { int value = 0; if (!rb_boolean_parse("true", &value)) return 1;
 
 ```pascal
 program BooleanExample;
+var value: Boolean;
 begin
-  writeln(BooleanToString(true));
+  if ParseBoolean('true', value) then writeln(BooleanToString(value));
 end.
 ```
 

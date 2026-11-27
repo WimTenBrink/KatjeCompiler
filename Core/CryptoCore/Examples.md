@@ -62,5 +62,5 @@ if (CRYPTO_SHA256(input, 5, digest, sizeof digest)) {
 ## awk-bounded
 
 ```awk
-BEGIN { print SHA256$("hello") }
+BEGIN { print rb_crypto_sha256_text("hello") }
 ```

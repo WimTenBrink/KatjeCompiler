@@ -1,0 +1,4 @@
+```basic
+LET status = RANDOMSEED(42)
+PRINT RANDOMRANGE(1, 6)
+```

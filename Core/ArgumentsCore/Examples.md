@@ -66,5 +66,8 @@ if (count > 0) {
 ## awk-bounded
 
 ```awk
-BEGIN { print ARG_COUNT() }
+BEGIN {
+    print rb_args_count();
+    print rb_args_get(0);
+}
 ```

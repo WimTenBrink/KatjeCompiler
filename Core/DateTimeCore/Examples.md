@@ -67,5 +67,5 @@ if (DATETIME_FORMAT(now, "%Y-%m-%d %H:%M:%S", stamp, sizeof stamp, 0)) {
 ## awk-bounded
 
 ```awk
-BEGIN { print DATETIME_NOW() }
+BEGIN { print rb_datetime_format_value(rb_datetime_now(), "%Y-%m-%d %H:%M:%S", 1) }
 ```

@@ -3,7 +3,8 @@
 ## basic
 
 ```basic
-PRINT FORMATDOUBLE$(3.14159, 6)
+LET status = FORMATDOUBLE$(3.14159, 6, output$, 32)
+PRINT output$
 ```
 
 ## c
@@ -17,8 +18,9 @@ int main(void) { double value; char text[32]; if (!rb_float_parse("3.14159", &va
 
 ```pascal
 program FloatingPointExample;
+var value: Real;
 begin
-  writeln(FormatReal(3.14159, 6));
+  if ParseReal('3.14159', value) then writeln(value);
 end.
 ```
 

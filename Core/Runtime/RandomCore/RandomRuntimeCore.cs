@@ -70,19 +70,19 @@ public sealed class RandomRuntimeCore : IRuntimeCore
         {
             [Functions[0]] = Feature(Functions[0], """
                 static int rb_random_seed(uint64_t seed) {
-                    while (atomic_flag_test_and_set_explicit(&rb_random_lock, memory_order_acquire)) { }
+                    rb_random_lock_acquire();
                     rb_random_state = seed;
-                    atomic_flag_clear_explicit(&rb_random_lock, memory_order_release);
+                    rb_random_lock_release();
                     (void)rb_random_u32();
                     return 1;
                 }
                 """),
             [Functions[1]] = Feature(Functions[1], """
                 static uint32_t rb_random_u32(void) {
-                    while (atomic_flag_test_and_set_explicit(&rb_random_lock, memory_order_acquire)) { }
+                    rb_random_lock_acquire();
                     uint64_t oldState = rb_random_state;
                     rb_random_state = oldState * UINT64_C(6364136223846793005) + UINT64_C(1442695040888963407);
-                    atomic_flag_clear_explicit(&rb_random_lock, memory_order_release);
+                    rb_random_lock_release();
                     uint32_t shifted = (uint32_t)(((oldState >> 18u) ^ oldState) >> 27u);
                     uint32_t rotation = (uint32_t)(oldState >> 59u);
                     return (shifted >> rotation) | (shifted << ((-(int32_t)rotation) & 31));
@@ -115,6 +115,33 @@ public sealed class RandomRuntimeCore : IRuntimeCore
     public string GetSourceTemplate(RuntimeCoreContext context) => string.Empty;
 
     private static RuntimeCFeatureDefinition Feature(string name, string code) => new(
-        name, code, Includes: ["#include <stdint.h>", "#include <stdatomic.h>"],
-        GlobalDeclarations: ["static atomic_flag rb_random_lock = ATOMIC_FLAG_INIT;", "static uint64_t rb_random_state = UINT64_C(0x853c49e6748fea9b);"]);
+        name, code, Includes: ["#include <stdint.h>"],
+        GlobalDeclarations:
+        [
+            """
+            static volatile long rb_random_lock = 0;
+            #ifdef _MSC_VER
+            long _InterlockedExchange(long volatile *Target, long Value);
+            #pragma intrinsic(_InterlockedExchange)
+            #endif
+            #if !defined(_MSC_VER) && !defined(__GNUC__) && !defined(__clang__)
+            #error The Random runtime requires MSVC, GCC, or Clang atomic intrinsics.
+            #endif
+            static void rb_random_lock_acquire(void) {
+            #ifdef _MSC_VER
+                while (_InterlockedExchange(&rb_random_lock, 1) != 0) { }
+            #else
+                while (__atomic_exchange_n(&rb_random_lock, 1, __ATOMIC_ACQUIRE) != 0) { }
+            #endif
+            }
+            static void rb_random_lock_release(void) {
+            #ifdef _MSC_VER
+                _InterlockedExchange(&rb_random_lock, 0);
+            #else
+                __atomic_store_n(&rb_random_lock, 0, __ATOMIC_RELEASE);
+            #endif
+            }
+            """,
+            "static uint64_t rb_random_state = UINT64_C(0x853c49e6748fea9b);"
+        ]);
 }
