@@ -3,12 +3,12 @@ namespace KatjeCompiler.Core;
 public sealed class BasicLanguageCore : ILanguageCore
 {
     private static readonly string[] Words = [
-        "LET", "DIM", "PRINT", "IF", "THEN", "ELSE", "GOTO", "GOSUB", "RETURN", "FOR", "TO", "STEP", "NEXT", "WHILE", "WEND", "DATA", "READ", "RESTORE", "PAUSE", "END", "STOP", "CLS", "INK", "PAPER", "COLOR", "LOCATE", "SCREEN", "INPUT", "OPEN", "CLOSE", "REM", "ABS", "INT", "SGN", "SQR", "SQRT", "SIN", "COS", "TAN", "ATN", "ASIN", "ACOS", "LOG", "LOG10", "LN", "EXP", "POWER", "POW", "FLOOR", "CEIL", "ROUND", "TRUNC", "RND", "LEN", "LEFT$", "RIGHT$", "MID$", "CHR$", "ASC", "STR$", "VAL"
+        "LET", "DIM", "PRINT", "IF", "THEN", "ELSE", "GOTO", "GOSUB", "RETURN", "FOR", "TO", "STEP", "NEXT", "WHILE", "WEND", "DATA", "READ", "RESTORE", "PAUSE", "END", "STOP", "CLS", "INK", "PAPER", "COLOR", "LOCATE", "SCREEN", "INPUT", "OPEN", "CLOSE", "REM", "ABS", "INT", "SGN", "SQR", "SQRT", "SIN", "COS", "TAN", "ATN", "ASIN", "ACOS", "LOG", "LOG10", "LN", "EXP", "POWER", "POW", "FLOOR", "CEIL", "ROUND", "TRUNC", "RND", "RANDOMSEED", "RANDOMUINT32", "RANDOMRANGE", "RANDOMREAL", "UTF8VALID", "LEN", "LEFT$", "RIGHT$", "MID$", "CHR$", "ASC", "STR$", "VAL"
     ];
 
     private static readonly SyntaxHighlightingRule[] Rules = [
         new(@"\b(LET|DIM|PRINT|IF|THEN|ELSE|GOTO|GOSUB|RETURN|FOR|TO|STEP|NEXT|WHILE|WEND|DATA|READ|RESTORE|PAUSE|END|STOP|CLS|INK|PAPER|COLOR|LOCATE|SCREEN|INPUT|OPEN|CLOSE|REM)\b", SyntaxTokenCategory.Keyword),
-        new(@"\b(ABS|INT|SGN|SQR|SQRT|SIN|COS|TAN|ATN|ASIN|ACOS|LOG|LOG10|LN|EXP|POWER|POW|FLOOR|CEIL|ROUND|TRUNC|RND|LEN|LEFT\$|RIGHT\$|MID\$|CHR\$|ASC|STR\$|VAL)\b", SyntaxTokenCategory.Function),
+        new(@"\b(ABS|INT|SGN|SQR|SQRT|SIN|COS|TAN|ATN|ASIN|ACOS|LOG|LOG10|LN|EXP|POWER|POW|FLOOR|CEIL|ROUND|TRUNC|RND|RANDOMSEED|RANDOMUINT32|RANDOMRANGE|RANDOMREAL|UTF8VALID|LEN|LEFT\$|RIGHT\$|MID\$|CHR\$|ASC|STR\$|VAL)\b", SyntaxTokenCategory.Function),
         new("\"(?:\"\"|[^\"])*\"", SyntaxTokenCategory.String),
         new(@"\b\d+(\.\d+)?\b", SyntaxTokenCategory.Number),
         new(@"(?i)\bREM\b.*$|'[^\r\n]*", SyntaxTokenCategory.Comment)

@@ -2,12 +2,12 @@ namespace PlmCore;
 
 public sealed class PlmLanguageCore : ILanguageCore
 {
-    private static readonly string[] Words = ["DECLARE", "BYTE", "ADDRESS", "INTEGER", "INT64", "UINT64", "REAL", "BOOLEAN", "PROCEDURE", "DO", "WHILE", "TO", "BY", "END", "IF", "THEN", "ELSE", "CALL", "RETURN", "PRINT", "READ", "AND", "OR", "NOT", "TRUE", "FALSE", "ARG_COUNT", "ARG", "DATETIME_NOW", "JSON_READ_FILE", "JSON_WRITE_FILE", "JSON_WRITE_STRING_FILE", "JSON_GET_STRING", "JSON_GET_NUMBER", "JSON_GET_BOOLEAN", "JSON_ENCODE_STRING", "CRYPTO_SHA1", "CRYPTO_SHA224", "CRYPTO_SHA256", "CRYPTO_BASE64_ENCODE", "CRYPTO_BASE64_DECODE", "CRYPTO_HEX_ENCODE", "CRYPTO_HEX_DECODE", "CRYPTO_CRC32", "PARSE_INT64", "PARSE_UINT64", "FORMAT_INT64", "FORMAT_UINT64", "PARSE_REAL", "FORMAT_REAL", "PARSE_BOOLEAN", "BOOLEAN_TEXT", "STRING_LENGTH", "STRING_COPY", "STRING_CONCAT", "STRING_EQUALS", "REGEX_MATCH", "REGEX_SEARCH"];
+    private static readonly string[] Words = ["DECLARE", "BYTE", "ADDRESS", "INTEGER", "INT64", "UINT32", "UINT64", "REAL", "BOOLEAN", "PROCEDURE", "DO", "WHILE", "TO", "BY", "END", "IF", "THEN", "ELSE", "CALL", "RETURN", "PRINT", "READ", "AND", "OR", "NOT", "TRUE", "FALSE", "ARG_COUNT", "ARG", "DATETIME_NOW", "JSON_READ_FILE", "JSON_WRITE_FILE", "JSON_WRITE_STRING_FILE", "JSON_GET_STRING", "JSON_GET_NUMBER", "JSON_GET_BOOLEAN", "JSON_ENCODE_STRING", "CRYPTO_SHA1", "CRYPTO_SHA224", "CRYPTO_SHA256", "CRYPTO_BASE64_ENCODE", "CRYPTO_BASE64_DECODE", "CRYPTO_HEX_ENCODE", "CRYPTO_HEX_DECODE", "CRYPTO_CRC32", "PARSE_INT64", "PARSE_UINT64", "FORMAT_INT64", "FORMAT_UINT64", "PARSE_REAL", "FORMAT_REAL", "PARSE_BOOLEAN", "BOOLEAN_TEXT", "STRING_LENGTH", "STRING_COPY", "STRING_CONCAT", "STRING_EQUALS", "STRING_UTF8_VALID", "REGEX_MATCH", "REGEX_SEARCH", "RANDOM_SEED", "RANDOM_UINT32", "RANDOM_RANGE", "RANDOM_REAL"];
 
     private static readonly SyntaxHighlightingRule[] Rules = [
-        new(@"(?i)\b(ARG_COUNT|ARG|DATETIME_NOW|JSON_[A-Z_]+|CRYPTO_[A-Z0-9_]+|PARSE_[A-Z0-9_]+|FORMAT_[A-Z0-9_]+|BOOLEAN_TEXT|STRING_[A-Z_]+|REGEX_[A-Z_]+)\b", SyntaxTokenCategory.Function),
+        new(@"(?i)\b(ARG_COUNT|ARG|DATETIME_NOW|JSON_[A-Z_]+|CRYPTO_[A-Z0-9_]+|PARSE_[A-Z0-9_]+|FORMAT_[A-Z0-9_]+|BOOLEAN_TEXT|STRING_[A-Z_]+|REGEX_[A-Z_]+|RANDOM_[A-Z0-9_]+)\b", SyntaxTokenCategory.Function),
         new(@"(?i)\b(DECLARE|PROCEDURE|DO|WHILE|TO|BY|END|IF|THEN|ELSE|CALL|RETURN|PRINT|READ)\b", SyntaxTokenCategory.Keyword),
-        new(@"(?i)\b(BYTE|ADDRESS|INTEGER|INT64|UINT64|REAL|BOOLEAN)\b", SyntaxTokenCategory.Type),
+        new(@"(?i)\b(BYTE|ADDRESS|INTEGER|INT64|UINT32|UINT64|REAL|BOOLEAN)\b", SyntaxTokenCategory.Type),
         new("\"(?:\\\\.|[^\"\\\\])*\"", SyntaxTokenCategory.String),
         new(@"\b\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?\b", SyntaxTokenCategory.Number),
         new(@"(?s)/\*.*?\*/|//[^\r\n]*", SyntaxTokenCategory.Comment)
@@ -131,9 +131,10 @@ internal sealed class PlmParser
             "ADDRESS" => ("uintptr_t", "%llu"),
             "INTEGER" or "BOOLEAN" => ("int32_t", "%d"),
             "INT64" => ("int64_t", "%lld"),
+            "UINT32" => ("uint32_t", "%u"),
             "UINT64" => ("uint64_t", "%llu"),
             "REAL" => ("double", "%.17g"),
-            _ => throw Syntax(type, $"Unsupported declaration type '{type.Text}'. Supported types are BYTE, ADDRESS, INTEGER, INT64, UINT64, BOOLEAN, and REAL.")
+            _ => throw Syntax(type, $"Unsupported declaration type '{type.Text}'. Supported types are BYTE, ADDRESS, INTEGER, INT64, UINT32, UINT64, BOOLEAN, and REAL.")
         };
         Expect(";");
         foreach ((PlmToken token, int length) in names)
@@ -311,6 +312,23 @@ internal sealed class PlmParser
     {
         string intrinsic = name.Text.ToUpperInvariant();
         Expect("(");
+        if (intrinsic is "RANDOM_SEED" or "RANDOM_UINT32" or "RANDOM_RANGE" or "RANDOM_REAL")
+        {
+            string first = intrinsic == "RANDOM_UINT32" || intrinsic == "RANDOM_REAL" ? string.Empty : ParseExpression();
+            string second = string.Empty;
+            if (intrinsic == "RANDOM_RANGE") { Expect(","); second = ParseExpression(); }
+            Expect(")");
+            _needsStdint = true;
+            string helper = intrinsic switch { "RANDOM_SEED" => "rb_random_seed", "RANDOM_UINT32" => "rb_random_u32", "RANDOM_RANGE" => "rb_random_range", _ => "rb_random_real" };
+            _runtimePrototypes.Add("int rb_random_seed(uint64_t);"); _runtimePrototypes.Add("uint32_t rb_random_u32(void);");
+            _runtimePrototypes.Add("int32_t rb_random_range(int32_t,int32_t);"); _runtimePrototypes.Add("double rb_random_real(void);");
+            return intrinsic switch
+            {
+                "RANDOM_SEED" => $"{helper}((uint64_t)({first}))",
+                "RANDOM_RANGE" => $"{helper}((int32_t)({first}),(int32_t)({second}))",
+                _ => $"{helper}()"
+            };
+        }
         if (intrinsic is "PARSE_INT64" or "PARSE_UINT64" or "PARSE_REAL" or "PARSE_BOOLEAN")
         {
             string text = ReadTextPointer(); Expect(","); PlmToken target = ExpectIdentifier(); PlmVariable variable = GetVariable(target);
@@ -340,6 +358,10 @@ internal sealed class PlmParser
         if (intrinsic == "STRING_LENGTH")
         {
             string text = ReadTextPointer(); Expect(")"); _runtimePrototypes.Add("size_t rb_string_length(const char*);"); return $"rb_string_length({text})";
+        }
+        if (intrinsic == "STRING_UTF8_VALID")
+        {
+            string text = ReadTextPointer(); Expect(")"); _runtimePrototypes.Add("int rb_string_utf8_valid(const char*);"); return $"rb_string_utf8_valid({text})";
         }
         if (intrinsic is "STRING_COPY" or "STRING_CONCAT")
         {
@@ -453,7 +475,8 @@ internal sealed class PlmParser
         || name.StartsWith("CRYPTO_", StringComparison.OrdinalIgnoreCase)
         || name.ToUpperInvariant() is "PARSE_INT64" or "PARSE_UINT64" or "FORMAT_INT64" or "FORMAT_UINT64"
             or "PARSE_REAL" or "FORMAT_REAL" or "PARSE_BOOLEAN" or "BOOLEAN_TEXT"
-            or "STRING_LENGTH" or "STRING_COPY" or "STRING_CONCAT" or "STRING_EQUALS" or "REGEX_MATCH" or "REGEX_SEARCH";
+            or "STRING_LENGTH" or "STRING_COPY" or "STRING_CONCAT" or "STRING_EQUALS" or "STRING_UTF8_VALID" or "REGEX_MATCH" or "REGEX_SEARCH"
+            or "RANDOM_SEED" or "RANDOM_UINT32" or "RANDOM_RANGE" or "RANDOM_REAL";
 
     private string ParseExpression(int minimumPrecedence = 0)
     {

@@ -19,6 +19,7 @@ Core libraries are runtime code generators, separate from language translators. 
 | `BooleansCore` | Boolean parsing and stable formatting | C standard library |
 | `StringsCore` | Bounded string length, copy, concatenation, equality | C standard library |
 | `RegexCore` | Anchored prefix matching and literal substring search | C standard library |
+| `RandomCore` | Seedable PCG32 integer and real values | C11 atomics and fixed-width integer types |
 
 Runtime API identifiers are declared in each core's definition and its `IRuntimeCore.LanguageBindings` dictionary. The dictionary maps a language ID to a binding factory; each binding exposes methods and data types in separate name-keyed dictionaries. Method/type metadata includes descriptions, overload signatures, parameter names/types/optionality, optional return types, generated-C mappings, and feature-specific C emitters. Core dependencies are resolved before code generation; unknown IDs, dependency cycles, invalid target/mode values, and missing SQLite source fail explicitly. CompilerCore requests only referenced features and their transitive helper dependencies; includes are deduplicated. Windows uses the static CRT and MSVC COMDAT/LTCG size optimizations; Windows-hosted Linux builds use WSL Clang with static linking and section garbage collection. When SQLite is selected, its amalgamation and header are compiled into the executable with trimming defines; SQLite is not compiled for other programs. Graphics builds link SDL2.
 
@@ -30,8 +31,7 @@ Runtime-specific language bindings record native member names, signatures, gener
 |---|---|---|
 | `RegexCore` | PCRE2 or POSIX `regex.h` | UTF-8 policy, captures, matching limits, replacement behavior, and target availability |
 | `CollectionsCore` | C standard library or internal containers | Bounded capacity, ownership, key/value lifetime, iteration, and failure behavior |
-| `RandomCore` | C11 standard library or PCG implementation | Reproducible seeds, thread safety, supported integer ranges, and platform independence |
-| `StringCore` | ICU or utf8proc | UTF-8 validation, normalization, case conversion, and bounded allocation |
+| `StringCore` | ICU or utf8proc | Unicode normalization and case conversion (strict UTF-8 validation and bounded string operations are implemented) |
 | `CompressionCore` | zlib and optionally libarchive | Format support, limits, decompression bombs, and error reporting |
 | `ImageCore` | libpng, libjpeg-turbo, or stb libraries | Decoding/encoding formats, pixel ownership, bounds, and memory limits |
 | `AudioCore` | SDL_mixer, SDL audio, or libsndfile | Device availability, formats, channel limits, cancellation, and playback ownership |

@@ -9,6 +9,7 @@ BASIC exposes argument, JSON, date/time, MathCore, and string-oriented CryptoCor
 ```basic
 PRINT "SHA-256: "; SHA256$("hello")
 PRINT "Encoded: "; BASE64$("hello")
+PRINT "UTF-8 valid: "; UTF8VALID("hello")
 PRINT "Date: "; DATEFORMAT$(DATETIME(), "%Y-%m-%d", 1)
 ```
 
@@ -37,6 +38,7 @@ program RuntimeExample;
 begin
   writeln('SHA-256: ', Sha256('hello'));
   writeln('Base64: ', Base64Encode('hello'));
+  writeln('UTF-8 valid: ', Utf8Valid('hello'));
   writeln('Today: ', DateTimeFormat(DateTimeNow(), '%Y-%m-%d', 1));
 end.
 ```
@@ -139,6 +141,7 @@ DO;
     status := PARSE_INT64("9223372036854775807", parsed);
     status := STRING_COPY(text, 32, "Katje");
     PRINT("length: ", STRING_LENGTH(text));
+    PRINT("UTF-8 valid: ", STRING_UTF8_VALID(text));
     PRINT("contains: ", REGEX_SEARCH(text, "tje"));
 END;
 ```
@@ -158,6 +161,8 @@ BEGIN
   Status := PARSE_INT64("9223372036854775807", Parsed);
   Status := STRING_COPY(Text, 32, "Katje");
   InOut.WriteInt(STRING_LENGTH(Text), 0);
+  InOut.WriteString(BOOLEAN_TEXT(STRING_UTF8_VALID(Text)));
+  InOut.WriteLn;
   InOut.WriteString(BOOLEAN_TEXT(REGEX_SEARCH(Text, "tje")));
   InOut.WriteLn;
 END RuntimeExample.
@@ -187,6 +192,7 @@ int status;
 status = PARSE_INT64("9223372036854775807", &parsed);
 status = STRING_COPY(text, sizeof text, "Katje");
 rb_console_write_integer((int)STRING_LENGTH(text), 0);
+rb_console_write_integer(STRING_UTF8_VALID(text), 0);
 rb_console_write_integer(REGEX_SEARCH(text, "tje"), 0);
 rb_console_newline();
 ```

@@ -3,12 +3,12 @@ namespace PascalCore;
 public sealed class PascalLanguageCore : ILanguageCore
 {
     private static readonly string[] Words = [
-        "program", "const", "type", "record", "var", "begin", "end", "integer", "shortint", "smallint", "longint", "int64", "byte", "word", "cardinal", "longword", "qword", "uint64", "single", "real", "double", "extended", "boolean", "char", "string", "true", "false", "if", "then", "else", "for", "to", "downto", "do", "while", "repeat", "until", "write", "writeln", "read", "readln", "halt", "exit", "procedure", "function", "div", "mod", "and", "or", "not", "sin", "cos", "tan", "arctan", "arcsin", "arccos", "sqrt", "sqr", "power", "pow", "ln", "log", "exp", "abs", "floor", "ceil", "round", "trunc", "pi", "ParamCount", "ParamStr", "JsonLoad", "JsonGet", "JsonEncode", "JsonWrite", "DateTimeNow", "DateTimeFormat", "Sha1", "Sha256", "Base64Encode", "Base64Decode", "HexEncode", "HexDecode", "Crc32", "EXIT_SUCCESS", "EXIT_FAILURE"
+        "program", "const", "type", "record", "var", "begin", "end", "integer", "shortint", "smallint", "longint", "int64", "byte", "word", "cardinal", "longword", "qword", "uint64", "single", "real", "double", "extended", "boolean", "char", "string", "true", "false", "if", "then", "else", "for", "to", "downto", "do", "while", "repeat", "until", "write", "writeln", "read", "readln", "halt", "exit", "procedure", "function", "div", "mod", "and", "or", "not", "sin", "cos", "tan", "arctan", "arcsin", "arccos", "sqrt", "sqr", "power", "pow", "ln", "log", "exp", "abs", "floor", "ceil", "round", "trunc", "pi", "ParamCount", "ParamStr", "JsonLoad", "JsonGet", "JsonEncode", "JsonWrite", "DateTimeNow", "DateTimeFormat", "Sha1", "Sha256", "Base64Encode", "Base64Decode", "HexEncode", "HexDecode", "Crc32", "RandomSeed", "RandomUInt32", "RandomRange", "RandomReal", "Utf8Valid", "EXIT_SUCCESS", "EXIT_FAILURE"
     ];
     private static readonly SyntaxHighlightingRule[] Rules = [
         new(@"\b(program|const|type|record|var|begin|end|if|then|else|for|to|downto|do|while|repeat|until|procedure|function|halt|exit|div|mod|and|or|not)\b", SyntaxTokenCategory.Keyword),
         new(@"\b(integer|shortint|smallint|longint|int64|byte|word|cardinal|longword|qword|uint64|single|real|double|extended|boolean|char|string)\b", SyntaxTokenCategory.Type),
-        new(@"\b(sin|cos|tan|arctan|arcsin|arccos|atan|asin|acos|sqrt|sqr|power|pow|ln|log|exp|abs|floor|ceil|round|trunc|write|writeln|read|readln)\b", SyntaxTokenCategory.Function),
+        new(@"\b(sin|cos|tan|arctan|arcsin|arccos|atan|asin|acos|sqrt|sqr|power|pow|ln|log|exp|abs|floor|ceil|round|trunc|write|writeln|read|readln|RandomSeed|RandomUInt32|RandomRange|RandomReal|Utf8Valid)\b", SyntaxTokenCategory.Function),
         new(@"\b[0-9]+(\.[0-9]*)?([eE][+-]?[0-9]+)?\b", SyntaxTokenCategory.Number),
         new("'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"", SyntaxTokenCategory.String),
         new(@"\{[^}]*\}|\(\*[\s\S]*?\*\)|//.*", SyntaxTokenCategory.Comment)
@@ -704,6 +704,11 @@ public sealed class PascalLanguageCore : ILanguageCore
                 }),
                 "sqr" when args.Count == 1 => new Expression($"rb_math_power({Arg(0)}, 2.0)"),
                 "power" or "pow" when args.Count == 2 => new Expression($"rb_math_power({Arg(0)}, {Arg(1)})"),
+                "randomseed" when args.Count == 1 => new Expression($"rb_random_seed((uint64_t)({Arg(0)}))"),
+                "randomuint32" when args.Count == 0 => new Expression("rb_random_u32()"),
+                "randomrange" when args.Count == 2 => new Expression($"rb_random_range((int32_t)({Arg(0)}), (int32_t)({Arg(1)}))"),
+                "randomreal" when args.Count == 0 => new Expression("rb_random_real()"),
+                "utf8valid" when args.Count == 1 => new Expression($"rb_string_utf8_valid({StringArg(0)})"),
                 "paramcount" when args.Count == 0 => new Expression("rb_args_count()"),
                 "paramstr" when args.Count == 1 => new Expression($"rb_args_get((int)({Arg(0)}) - 1)", true),
                 "jsonload" when args.Count == 1 => new Expression($"rb_json_load({StringArg(0)})", true),

@@ -1,6 +1,8 @@
 namespace KatjeCompiler.Core.Interpreter;
 
 using KatjeCompiler.Core.Syntax;
+using System.Buffers;
+using System.Text;
 
 public enum BasicExecutionState { Ready, Running, Paused, Stopped, Completed, Faulted }
 
@@ -30,6 +32,7 @@ public sealed class BasicInterpreter : IAsyncDisposable
     private readonly SemaphoreSlim _executionLock = new(1, 1);
     private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
     private readonly Random _random = new();
+    private ulong _randomState = 0x853c49e6748fea9bUL;
     private CancellationTokenSource? _runCancellation;
     private int _programCounter;
     private int _dataPointer;
@@ -512,8 +515,16 @@ public sealed class BasicInterpreter : IAsyncDisposable
             "ATN" => BasicValue.FromNumber(Math.Atan(n(0))), "ASIN" => BasicValue.FromNumber(Math.Asin(n(0))), "ACOS" => BasicValue.FromNumber(Math.Acos(n(0))),
             "LOG" or "LN" => BasicValue.FromNumber(Math.Log(n(0))), "LOG10" => BasicValue.FromNumber(Math.Log10(n(0))), "EXP" => BasicValue.FromNumber(Math.Exp(n(0))),
             "POWER" or "POW" => BasicValue.FromNumber(Math.Pow(n(0), n(1))), "FLOOR" => BasicValue.FromNumber(Math.Floor(n(0))),
-            "CEIL" => BasicValue.FromNumber(Math.Ceiling(n(0))), "ROUND" => BasicValue.FromNumber(Math.Round(n(0), MidpointRounding.AwayFromZero)), "TRUNC" => BasicValue.FromNumber(Math.Truncate(n(0))),
-            "RND" => BasicValue.FromNumber(_random.NextDouble()), "LEN" => BasicValue.FromNumber(s(0).Length),
+            "CEIL" => BasicValue.FromNumber(Math.Ceiling(n(0))),
+            "ROUND" => BasicValue.FromNumber(Math.Round(n(0), MidpointRounding.AwayFromZero)),
+            "TRUNC" => BasicValue.FromNumber(Math.Truncate(n(0))),
+            "RND" => BasicValue.FromNumber(_random.NextDouble()),
+            "RANDOMREAL" => BasicValue.FromNumber(NextRandomUInt32() / 4294967296.0),
+            "RANDOMSEED" => SeedRandom(unchecked((ulong)(long)n(0))),
+            "RANDOMUINT32" => BasicValue.FromNumber(NextRandomUInt32()),
+            "RANDOMRANGE" => BasicValue.FromNumber(RandomRange(ToInt(args.ElementAtOrDefault(0)), ToInt(args.ElementAtOrDefault(1)))),
+            "UTF8VALID" => BasicValue.FromNumber(IsWellFormedUtf16(s(0)) ? 1 : 0),
+            "LEN" => BasicValue.FromNumber(s(0).Length),
             "LEFT$" => BasicValue.FromString(s(0)[..Clamp(n(1), 0, s(0).Length)]),
             "RIGHT$" => BasicValue.FromString(s(0)[(s(0).Length - Clamp(n(1), 0, s(0).Length))..]),
             "MID$" => MidString(s(0), n(1), args.Length > 2 ? n(2) : s(0).Length),
@@ -525,6 +536,50 @@ public sealed class BasicInterpreter : IAsyncDisposable
             "EOF" => BasicValue.FromNumber(IsEof(Clamp(n(0), 1, 16)) ? -1 : 0),
             _ => throw new InvalidOperationException($"Unsupported BASIC function '{expression.Name}'.")
         };
+    }
+
+    private static bool IsWellFormedUtf16(string value)
+    {
+        ReadOnlySpan<char> remaining = value.AsSpan();
+        while (!remaining.IsEmpty)
+        {
+            if (Rune.DecodeFromUtf16(remaining, out _, out int consumed) != OperationStatus.Done) return false;
+            remaining = remaining[consumed..];
+        }
+        return true;
+    }
+
+    private BasicValue SeedRandom(ulong seed)
+    {
+        _randomState = seed;
+        _ = NextRandomUInt32();
+        return BasicValue.FromNumber(1);
+    }
+
+    private uint NextRandomUInt32()
+    {
+        ulong oldState = _randomState;
+        _randomState = unchecked(oldState * 6364136223846793005UL + 1442695040888963407UL);
+        uint shifted = (uint)(((oldState >> 18) ^ oldState) >> 27);
+        int rotation = (int)(oldState >> 59);
+        return (shifted >> rotation) | (shifted << ((-rotation) & 31));
+    }
+
+    private int RandomRange(int minimum, int maximum)
+    {
+        if (minimum > maximum) return 0;
+        ulong span = (ulong)((long)maximum - minimum) + 1;
+        ulong offset;
+        if (span == 4294967296UL) offset = NextRandomUInt32();
+        else
+        {
+            uint bound = (uint)span;
+            uint threshold = unchecked(0U - bound) % bound;
+            uint value;
+            do { value = NextRandomUInt32(); } while (value < threshold);
+            offset = value % bound;
+        }
+        return (int)((long)minimum + (long)offset);
     }
 
     private static BasicValue MidString(string value, double start, double length)

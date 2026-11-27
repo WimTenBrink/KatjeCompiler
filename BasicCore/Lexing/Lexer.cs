@@ -23,7 +23,7 @@ public static class Lexer
         "WHILE", "WEND", "DATA", "READ", "RESTORE", "PAUSE", "END", "STOP", "CLS", "INK", "PAPER", "COLOR",
         "LOCATE", "AT", "SCREEN", "PALETTE", "PSET", "PLOT", "LINE", "DRAW", "BOX", "CIRCLE", "INPUT", "OPEN", "CLOSE",
         "LINEINPUT", "MOD", "AND", "OR", "NOT", "REM", "EOF", "TIMER", "INKEY$", "ABS", "INT", "SGN", "SQR", "SQRT",
-        "SIN", "COS", "TAN", "ATN", "ASIN", "ACOS", "LOG", "LOG10", "LN", "EXP", "POWER", "POW", "FLOOR", "CEIL", "ROUND", "TRUNC", "RND", "LEN", "LEFT$", "RIGHT$", "MID$", "CHR$", "ASC",
+        "SIN", "COS", "TAN", "ATN", "ASIN", "ACOS", "LOG", "LOG10", "LN", "EXP", "POWER", "POW", "FLOOR", "CEIL", "ROUND", "TRUNC", "RND", "UTF8VALID", "LEN", "LEFT$", "RIGHT$", "MID$", "CHR$", "ASC",
         "STR$", "VAL", "POINT"
     };
 

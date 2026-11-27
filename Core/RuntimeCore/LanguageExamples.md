@@ -21,6 +21,7 @@ This guide shows the native syntax currently mapped by each language frontend to
 | Boolean values | C, BASIC, Pascal, PL/M, Modula-2, RATFOR |
 | String values | C, BASIC, Pascal, PL/M, Modula-2, RATFOR |
 | Regular expressions | C, PL/M, Modula-2, RATFOR |
+| Seedable random values | C, BASIC, Pascal, PL/M, Modula-2, RATFOR |
 | Lua procedural subset | C standard library output; no shared runtime bindings |
 | Rexx procedural subset | C standard library output; no shared runtime bindings |
 
@@ -35,10 +36,24 @@ C source uses the documented helper APIs directly. PL/M, Modula-2, and RATFOR ex
 | Integer types | `PARSE_INT64(text, output)`, `PARSE_UINT64(text, output)`, `FORMAT_INT64(value, buffer, capacity)`, `FORMAT_UINT64(value, buffer, capacity)` | `rb_integer_parse_i64/u64`, `rb_integer_format_i64/u64` | Strict base-10 parsing with range checks and bounded formatting. PL/M uses `INT64`/`UINT64`; Modula-2 uses `INTEGER64`/`CARDINAL64`; RATFOR passes pointers explicitly. |
 | Floating-point types | `PARSE_REAL(text, output)`, `FORMAT_REAL(value, precision, buffer, capacity)` | `rb_float_parse`, `rb_float_format` | Finite decimal values only; output precision is clamped to 1..17 significant digits. |
 | Boolean values | `PARSE_BOOLEAN(text, output)`, `BOOLEAN_TEXT(value)` | `rb_boolean_parse`, `rb_boolean_format` | Accepts case-insensitive `true`/`false` and `1`/`0`; emits lowercase text. |
-| String values | `STRING_LENGTH(value)`, `STRING_COPY(output, capacity, value)`, `STRING_CONCAT(output, capacity, left, right)`, `STRING_EQUALS(left, right)` | `rb_string_length/copy/concat/equals` | Null-checked, capacity-bounded C-string helpers; concatenation output must not alias either input. PL/M buffers are BYTE arrays; Modula-2 buffers are ARRAY OF CHAR. |
+| String values | `STRING_LENGTH(value)`, `STRING_COPY(output, capacity, value)`, `STRING_CONCAT(output, capacity, left, right)`, `STRING_EQUALS(left, right)`, `STRING_UTF8_VALID(value)` | `rb_string_length/copy/concat/equals/utf8_valid` | Null-checked, capacity-bounded C-string helpers; concatenation output must not alias either input. UTF-8 validation rejects malformed or non-scalar encodings. PL/M buffers are BYTE arrays; Modula-2 buffers are ARRAY OF CHAR. |
 | Regular expressions | `REGEX_MATCH(text, pattern)`, `REGEX_SEARCH(text, pattern)` | `rb_regex_match`, `rb_regex_search` | Bounded literal/prefix matching; this implementation is not a full regular-expression engine. |
 
 The integer and floating-point C APIs complement Pascal's native sized scalar declarations. Existing date/time APIs accept `strftime`-style format strings; formats are interpreted by the target C runtime and may vary by platform.
+
+## RandomCore
+
+RandomCore uses a portable PCG32 generator with an explicit 64-bit seed. `RANDOM_RANGE(min, max)` returns an unbiased inclusive signed 32-bit value and returns zero when `min > max`; `RANDOM_REAL()` returns a value in `[0, 1)`. State access is synchronized, but reproducible output requires the same seed and call order; concurrent callers can interleave draws.
+
+| Language | Source form |
+|---|---|
+| BASIC | `RANDOMSEED(42)`, `RANDOMUINT32()`, `RANDOMRANGE(-5, 5)`, `RANDOMREAL()` |
+| Pascal | `RandomSeed(42)`, `RandomUInt32()`, `RandomRange(-5, 5)`, `RandomReal()` |
+| PL/M, Modula-2 | `RANDOM_SEED(42)`, `RANDOM_UINT32()`, `RANDOM_RANGE(-5, 5)`, `RANDOM_REAL()` |
+| RATFOR | C-style calls with the same `RANDOM_*` names |
+| C | `rb_random_seed(42); rb_random_u32(); rb_random_range(-5, 5); rb_random_real();` |
+
+BASIC's pre-existing `RND()` remains available without selecting RandomCore; the new `RANDOM*` calls use the shared, seedable runtime.
 
 ## ArgumentsCore
 

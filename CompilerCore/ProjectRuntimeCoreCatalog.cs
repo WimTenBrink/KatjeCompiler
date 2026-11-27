@@ -8,7 +8,7 @@ public static class ProjectRuntimeCoreCatalog
         new SqliteRuntimeCore(), new FileRuntimeCore(), new ArgumentsRuntimeCore(),
         new CsvRuntimeCore(), new JsonRuntimeCore(), new DateTimeRuntimeCore(),
         new CryptoRuntimeCore(), new IntegersRuntimeCore(), new FloatingPointRuntimeCore(),
-        new BooleansRuntimeCore(), new StringsRuntimeCore(), new RegexRuntimeCore()
+        new BooleansRuntimeCore(), new StringsRuntimeCore(), new RegexRuntimeCore(), new RandomRuntimeCore()
     ];
 
     public static RuntimeCoreComposer CreateComposer() => new(CreateCores());

@@ -10,8 +10,9 @@ public sealed class RatforLanguageCore : ILanguageCore
         "rb_console_write_text", "rb_console_write_integer", "rb_console_newline", "rb_console_read_number",
         "CRYPTO_BASE64_ENCODE", "CRYPTO_BASE64_DECODE", "CRYPTO_HEX_ENCODE", "CRYPTO_HEX_DECODE", "CRYPTO_SHA1", "CRYPTO_SHA224", "CRYPTO_SHA256", "CRYPTO_CRC32",
         "PARSE_INT64", "PARSE_UINT64", "FORMAT_INT64", "FORMAT_UINT64", "PARSE_REAL", "FORMAT_REAL", "PARSE_BOOLEAN", "BOOLEAN_TEXT",
-        "STRING_LENGTH", "STRING_COPY", "STRING_CONCAT", "STRING_EQUALS", "REGEX_MATCH", "REGEX_SEARCH",
-        "{", "}", ".lt.", ".le.", ".eq.", ".ne.", ".ge.", ".gt.", ".and.", ".or.", ".not."
+        "STRING_LENGTH", "STRING_COPY", "STRING_CONCAT", "STRING_EQUALS", "STRING_UTF8_VALID", "REGEX_MATCH", "REGEX_SEARCH",
+        "RANDOM_SEED", "RANDOM_UINT32", "RANDOM_RANGE", "RANDOM_REAL",
+        ".lt.", ".le.", ".eq.", ".ne.", ".ge.", ".gt.", ".and.", ".or.", ".not."
     ];
 
     private static readonly SyntaxHighlightingRule[] Rules =
@@ -94,8 +95,13 @@ internal sealed class RatforTranslator
         ["STRING_COPY"] = ("rb_string_copy", "int rb_string_copy(char *, size_t, const char *);"),
         ["STRING_CONCAT"] = ("rb_string_concat", "int rb_string_concat(char *, size_t, const char *, const char *);"),
         ["STRING_EQUALS"] = ("rb_string_equals", "int rb_string_equals(const char *, const char *);"),
+        ["STRING_UTF8_VALID"] = ("rb_string_utf8_valid", "int rb_string_utf8_valid(const char *);"),
         ["REGEX_MATCH"] = ("rb_regex_match", "int rb_regex_match(const char *, const char *);"),
-        ["REGEX_SEARCH"] = ("rb_regex_search", "int rb_regex_search(const char *, const char *);")
+        ["REGEX_SEARCH"] = ("rb_regex_search", "int rb_regex_search(const char *, const char *);"),
+        ["RANDOM_SEED"] = ("rb_random_seed", "int rb_random_seed(uint64_t);"),
+        ["RANDOM_UINT32"] = ("rb_random_u32", "uint32_t rb_random_u32(void);"),
+        ["RANDOM_RANGE"] = ("rb_random_range", "int32_t rb_random_range(int32_t, int32_t);"),
+        ["RANDOM_REAL"] = ("rb_random_real", "double rb_random_real(void);")
     };
 
     private readonly IReadOnlyList<RatToken> _tokens;

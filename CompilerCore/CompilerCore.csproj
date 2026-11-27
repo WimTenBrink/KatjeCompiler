@@ -42,5 +42,6 @@
     <ProjectReference Include="..\Core\Runtime\BooleansCore\BooleansCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\StringsCore\StringsCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\RegexCore\RegexCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\RandomCore\RandomCore.csproj" />
   </ItemGroup>
 </Project>

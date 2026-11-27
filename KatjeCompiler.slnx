@@ -59,6 +59,7 @@
     <Project Path="Core/Runtime/BooleansCore/BooleansCore.csproj" />
     <Project Path="Core/Runtime/StringsCore/StringsCore.csproj" />
     <Project Path="Core/Runtime/RegexCore/RegexCore.csproj" />
+    <Project Path="Core/Runtime/RandomCore/RandomCore.csproj" />
     <Project Path="Core/RuntimeCore/RuntimeCore.csproj" />
   </Folder>
   <Folder Name="/Shared Libraries/">

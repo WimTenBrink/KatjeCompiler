@@ -35,3 +35,4 @@ global using RuntimeCore.FloatingPoint;
 global using RuntimeCore.Booleans;
 global using RuntimeCore.Strings;
 global using RuntimeCore.Regex;
+global using RuntimeCore.Random;
