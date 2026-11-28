@@ -1,11 +1,11 @@
 ```pascal
 program KeyboardExample;
-var keyCode: Integer;
+var character: String;
 begin
   EventInit();
-  Writeln('Press a key; close the window to quit.');
-  keyCode := KeyboardWaitKey();
-  Writeln(keyCode);
+  Writeln('Type a character; close the window to quit.');
+  character := KeyboardReadCharacter();
+  if character <> '' then Writeln('You typed: ', character);
   EventShutdown();
 end.
 ```

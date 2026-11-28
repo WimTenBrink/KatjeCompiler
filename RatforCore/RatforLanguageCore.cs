@@ -69,6 +69,7 @@ internal sealed class RatforTranslator
         ["JSON_ENCODE_STRING"] = ("rb_json_encode_string", "int rb_json_encode_string(const char *, char *, size_t);"),
         ["JSON_WRITE_STRING_FILE"] = ("rb_json_write_string_file", "int rb_json_write_string_file(const char *, const char *, const char *);"),
         ["DATETIME_NOW"] = ("rb_datetime_now", "double rb_datetime_now(void);"),
+        ["KEYBOARD_READ_CHARACTER"] = ("rb_keyboard_read_character", "const char *rb_keyboard_read_character(void);"),
         ["DATETIME_FORMAT"] = ("rb_datetime_format", "int rb_datetime_format(double, const char *, char *, size_t, int);"),
         ["DATETIME_PARSE_ISO8601"] = ("rb_datetime_parse_iso8601", "int rb_datetime_parse_iso8601(const char *, double *);"),
         ["rb_console_write_text"] = ("rb_console_write_text", "void rb_console_write_text(const char *);"),

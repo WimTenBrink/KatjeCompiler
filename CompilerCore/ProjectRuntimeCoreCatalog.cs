@@ -10,7 +10,7 @@ public static class ProjectRuntimeCoreCatalog
         new NetworkEventRuntimeCore(), new SerialEventRuntimeCore(), new ThreadingRuntimeCore(),
         new SqliteRuntimeCore(), new FileRuntimeCore(), new ArgumentsRuntimeCore(),
         new CsvRuntimeCore(), new JsonRuntimeCore(), new DateTimeRuntimeCore(),
-        new CryptoRuntimeCore(), new HandleRuntimeCore(), new IntegersRuntimeCore(), new FloatingPointRuntimeCore(),
+        new CryptoRuntimeCore(), new HandleRuntimeCore(), new RuntimeCore.Collections.CollectionsRuntimeCore(), new RuntimeCore.Image.ImageRuntimeCore(), new RuntimeCore.Compression.CompressionRuntimeCore(), new RuntimeCore.Xml.XmlRuntimeCore(), new IntegersRuntimeCore(), new FloatingPointRuntimeCore(), new RuntimeCore.Identity.IdentityRuntimeCore(),
         new BooleansRuntimeCore(), new StringsRuntimeCore(), new RegexRuntimeCore(), new RandomRuntimeCore()
     ];
 

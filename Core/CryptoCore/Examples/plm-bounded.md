@@ -1,8 +1,8 @@
 ```plm
-DECLARE digest(65) BYTE;
+DECLARE digest(129) BYTE;
 DECLARE status INTEGER;
 DO;
-    status := CRYPTO_SHA256("hello", 5, digest, 65);
-    PRINT("SHA-256 computed: ", digest);
+    status := CRYPTO_SHA512("hello", 5, digest, 129);
+    PRINT("SHA-512 computed: ", digest);
 END;
 ```

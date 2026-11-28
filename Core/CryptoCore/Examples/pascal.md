@@ -1,6 +1,6 @@
 ```pascal
 program CryptoExample;
 begin
-  writeln(Sha256('hello'));
+  writeln(Sha512('hello'));
 end.
 ```

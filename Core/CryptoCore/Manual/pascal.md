@@ -1,5 +1,7 @@
-# CryptoCore runtime for Pascal
+# CryptoCore for Pascal
 
-This reference documents the CryptoCore runtime as exposed to the Pascal language core ('pascal'). Its language-specific names, signatures, generated C mappings, and example are listed below. Runtime helpers are included only when referenced by the program.
+CryptoCore includes Base64 and hexadecimal conversion, SHA digests, and CRC-32 checksums. Use `SHA384(text)` or `SHA512(text)` for lowercase hexadecimal digests. The SHA functions return text; Base64 and hexadecimal helpers convert text representations, and CRC-32 detects accidental changes.
 
-When referenced by a language with a CryptoCore binding, the runtime provides Base64 and hexadecimal encoding/decoding, SHA-1, SHA-224, and SHA-256 hexadecimal digests, and CRC-32 checksums. String conveniences include `rb_hash_crc32(text)`, `rb_hash_fnv1a64(text)`, `rb_hash_sha256_hex(text)`, `rb_base64_encode(text)`, and `rb_base64_decode(text)`. The latter returns decoded text and is intended for text payloads; use the buffer API for arbitrary binary data. Binary encoders require caller-provided output buffers and capacities. Decoders reject malformed input and report the decoded byte count through an output parameter. Text convenience wrappers return temporary strings in bounded static buffers; copy a result before a subsequent call to the same wrapper. SHA-1 is retained for compatibility; use SHA-224 or SHA-256 for integrity checks. These primitives are not password-hashing or key-derivation functions and do not provide encryption, authentication, or secret storage. Pascal provides string-oriented bindings for SHA-1/SHA-224/SHA-256, Base64, hex, and CRC-32; BASIC currently exposes SHA-1/SHA-256, Base64, hex, and CRC-32. See [native-language examples](../../RuntimeCore/LanguageExamples.md#cryptocore) for all currently mapped intrinsic forms.
+SHA-1 is retained for compatibility; prefer SHA-256, SHA-384, or SHA-512 for integrity checks. These functions do not encrypt data or safely store passwords. Base64 and hexadecimal encodings are reversible representations, not encryption.
+
+Example: `WriteLn(SHA512('hello'));`

@@ -43,7 +43,11 @@ public sealed class ClangCompilerDriver
         string obj = Path.GetFullPath(objectPath ?? Path.ChangeExtension(output, UsesWsl ? ".o" : ".obj"));
         string sqliteSource = Path.Combine(Path.GetDirectoryName(source)!, "sqlite3.c");
         if (!File.Exists(source)) throw new FileNotFoundException("Generated C source was not found.", source);
-        bool usesThreading = File.ReadAllText(source).Contains("#include <pthread.h>", StringComparison.Ordinal);
+        string generatedSource = File.ReadAllText(source);
+        bool usesThreading = generatedSource.Contains("#include <pthread.h>", StringComparison.Ordinal);
+        bool usesCompression = generatedSource.Contains("#include <zlib.h>", StringComparison.Ordinal);
+        bool usesXml = generatedSource.Contains("#include <libxml/parser.h>", StringComparison.Ordinal);
+        bool usesUuid = generatedSource.Contains("rb_identity_random_bytes", StringComparison.Ordinal) && !UsesWsl && IsWindowsTarget(TargetTriple);
         if (usesSqlite && !File.Exists(sqliteSource)) throw new FileNotFoundException("SQLite was selected, but sqlite3.c was not prepared in the generated source directory.", sqliteSource);
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         Directory.CreateDirectory(Path.GetDirectoryName(obj)!);
@@ -52,6 +56,10 @@ public sealed class ClangCompilerDriver
             throw new NotSupportedException("Visual Studio's C compiler cannot use Clang target-triple or sysroot settings. Select Clang for cross-compilation.");
         if (UsesMsvc && usesGraphics)
             throw new NotSupportedException("The Visual Studio C compiler does not support KatjeCompiler's generated SDL2 code. Install Clang and SDL2 for graphics or audio builds.");
+        if (UsesMsvc && usesCompression)
+            throw new NotSupportedException("ZIP and DEFLATE require zlib, which is not configured for the Visual Studio C compiler. Install Clang and zlib development files.");
+        if (UsesMsvc && usesXml)
+            throw new NotSupportedException("XML, XSD, and XSLT require libxml2 and libxslt. Use Clang with those development libraries configured.");
 
         if (UsesMsvc)
         {
@@ -64,6 +72,7 @@ public sealed class ClangCompilerDriver
                 : $"/Fo:{obj}");
             arguments.Add($"/Fe:{output}");
             arguments.AddRange(["/link", "/LTCG", "/OPT:REF", "/OPT:ICF"]);
+            if (usesUuid) arguments.Add("bcrypt.lib");
             return await RunCompilerAsync(CreateStartInfo(arguments), output, cancellationToken).ConfigureAwait(false);
         }
 
@@ -83,8 +92,9 @@ public sealed class ClangCompilerDriver
         {
             List<string> arguments = ["-std=c11", "-D_POSIX_C_SOURCE=200809L", "-Os", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections", "-s", "-Wall", "-Wextra"];
             if (usesThreading) arguments.Add("-pthread");
-            if (!usesGraphics) arguments.Add("-static");
+            if (!usesGraphics && !usesXml) arguments.Add("-static");
             if (usesSqlite) arguments.AddRange(SqliteDefines.Select(value => "-D" + value));
+            if (usesXml) AddXmlIncludeDirectory(arguments, UsesWsl);
             arguments.Add(compilerSource);
             if (usesSqlite) arguments.Add(CompilerPath(sqliteSource));
             if (usesGraphics)
@@ -95,6 +105,13 @@ public sealed class ClangCompilerDriver
                 if (!string.IsNullOrWhiteSpace(libraryDirectory)) arguments.AddRange(["-L", CompilerPath(libraryDirectory)]);
                 arguments.AddRange(["-Wl,-Bdynamic", "-lSDL2"]);
             }
+            if (usesXml)
+            {
+                AddXmlLibraryDirectory(arguments, UsesWsl);
+                arguments.AddRange(["-Wl,-Bdynamic", "-lxslt", "-lxml2"]);
+            }
+            if (usesUuid) arguments.Add("-lbcrypt");
+            if (usesCompression) arguments.Add("-lz");
             arguments.Add("-lm");
             arguments.AddRange(["-o", compilerOutput]);
             return await RunCompilerAsync(CreateStartInfo(arguments), output, cancellationToken).ConfigureAwait(false);
@@ -107,6 +124,7 @@ public sealed class ClangCompilerDriver
             string? includeDirectory = _sdlIncludeDirectory ?? Environment.GetEnvironmentVariable("SDL2_INCLUDE_DIR");
             if (!string.IsNullOrWhiteSpace(includeDirectory)) compileArguments.AddRange(["-I", CompilerPath(includeDirectory)]);
         }
+        if (usesXml) AddXmlIncludeDirectory(compileArguments, UsesWsl);
         compileArguments.AddRange(["-c", compilerSource, "-o", compilerObject]);
         ClangCompilationResult compile = await RunCompilerAsync(CreateStartInfo(compileArguments), output, cancellationToken).ConfigureAwait(false);
         if (!compile.Succeeded) return compile;
@@ -129,7 +147,7 @@ public sealed class ClangCompilerDriver
         else
         {
             linkArguments.AddRange(["-Wl,--gc-sections", "-s"]);
-            if (!usesGraphics) linkArguments.Add("-static");
+            if (!usesGraphics && !usesXml) linkArguments.Add("-static");
         }
         linkArguments.AddRange([.. linkObjects, "-o", compilerOutput]);
         if (usesGraphics)
@@ -141,11 +159,35 @@ public sealed class ClangCompilerDriver
             if (!windowsTarget) linkArguments.Add("-Wl,-Bdynamic");
             linkArguments.Add("-lSDL2");
         }
+        if (usesXml)
+        {
+            AddXmlLibraryDirectory(linkArguments, UsesWsl);
+            if (!windowsTarget) linkArguments.Add("-Wl,-Bdynamic");
+            linkArguments.AddRange(["-lxslt", "-lxml2"]);
+        }
+        if (usesUuid) linkArguments.Add("-lbcrypt");
+        if (usesCompression) linkArguments.Add("-lz");
         if (!windowsTarget) linkArguments.Add("-lm");
         ClangCompilationResult link = await RunCompilerAsync(CreateStartInfo(linkArguments), output, cancellationToken).ConfigureAwait(false);
         if (link.Succeeded && usesGraphics && !UsesWsl && IsWindowsTarget(TargetTriple))
             CopySdl2Runtime(output);
         return new ClangCompilationResult(output, link.ExitCode, compile.StandardOutput + link.StandardOutput, compile.StandardError + link.StandardError);
+    }
+
+    private void AddXmlIncludeDirectory(List<string> arguments, bool wsl)
+    {
+        string? includeDirectory = Environment.GetEnvironmentVariable("XML_INCLUDE_DIR");
+        if (string.IsNullOrWhiteSpace(includeDirectory) && (wsl || !OperatingSystem.IsWindows())) includeDirectory = "/usr/include/libxml2";
+        if (string.IsNullOrWhiteSpace(includeDirectory))
+            throw new InvalidOperationException("XML runtime headers were not configured. Set XML_INCLUDE_DIR to the directory containing libxml/parser.h.");
+        arguments.AddRange(["-I", CompilerPath(includeDirectory)]);
+    }
+
+    private void AddXmlLibraryDirectory(List<string> arguments, bool wsl)
+    {
+        string? libraryDirectory = Environment.GetEnvironmentVariable("XML_LIB_DIR");
+        if (string.IsNullOrWhiteSpace(libraryDirectory)) return;
+        arguments.AddRange(["-L", CompilerPath(libraryDirectory)]);
     }
 
     private void CopySdl2Runtime(string executablePath)
@@ -174,7 +216,9 @@ public sealed class ClangCompilerDriver
         string output = Path.GetFullPath(assemblyPath);
         string sqliteSource = Path.Combine(Path.GetDirectoryName(source)!, "sqlite3.c");
         if (!File.Exists(source)) throw new FileNotFoundException("Generated C source was not found.", source);
-        bool usesThreading = File.ReadAllText(source).Contains("#include <pthread.h>", StringComparison.Ordinal);
+        string generatedSource = File.ReadAllText(source);
+        bool usesThreading = generatedSource.Contains("#include <pthread.h>", StringComparison.Ordinal);
+        bool usesXml = generatedSource.Contains("#include <libxml/parser.h>", StringComparison.Ordinal);
         if (usesSqlite && !File.Exists(sqliteSource)) throw new FileNotFoundException("SQLite was selected, but sqlite3.c was not prepared in the generated source directory.", sqliteSource);
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 
@@ -189,6 +233,7 @@ public sealed class ClangCompilerDriver
             string? includeDirectory = _sdlIncludeDirectory ?? Environment.GetEnvironmentVariable("SDL2_INCLUDE_DIR");
             if (!string.IsNullOrWhiteSpace(includeDirectory)) common.AddRange(["-I", CompilerPath(includeDirectory)]);
         }
+        if (usesXml) AddXmlIncludeDirectory(common, UsesWsl);
 
         List<string> sourceArguments = [.. common, "-S", CompilerPath(source), "-o", CompilerPath(output)];
         ClangCompilationResult generatedC = await RunCompilerAsync(CreateStartInfo(sourceArguments), output, cancellationToken).ConfigureAwait(false);

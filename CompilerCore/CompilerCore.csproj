@@ -58,5 +58,10 @@
     <ProjectReference Include="..\Core\Runtime\NetworkEventCore\NetworkEventCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\SerialEventCore\SerialEventCore.csproj" />
     <ProjectReference Include="..\Core\Runtime\ThreadingCore\ThreadingCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\IdentityCore\IdentityCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\CollectionsCore\CollectionsCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\ImageCore\ImageCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\CompressionCore\CompressionCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\XmlCore\XmlCore.csproj" />
   </ItemGroup>
 </Project>

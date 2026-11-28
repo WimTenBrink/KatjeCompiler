@@ -1,4 +1,11 @@
 <Solution>
+  <Folder Name="/Runtime Projects/">
+    <Project Path="Core/Runtime/CollectionsCore/CollectionsCore.csproj" />
+    <Project Path="Core/Runtime/CompressionCore/CompressionCore.csproj" />
+    <Project Path="Core/Runtime/IdentityCore/IdentityCore.csproj" />
+    <Project Path="Core/Runtime/ImageCore/ImageCore.csproj" />
+    <Project Path="Core/Runtime/XmlCore/XmlCore.csproj" />
+  </Folder>
   <Folder Name="/Solution Items/">
     <File Path="README.md" />
     <File Path="Directory.Packages.props" />

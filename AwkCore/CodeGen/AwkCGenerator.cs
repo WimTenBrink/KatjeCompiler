@@ -8,7 +8,7 @@ internal sealed class AwkCGenerator
         "rb_json_encode", "rb_json_get_string_path", "rb_crypto_base64_text", "rb_crypto_base64_decode_text",
         "rb_crypto_hex_text", "rb_crypto_hex_decode_text", "rb_crypto_sha1_text", "rb_crypto_sha224_text",
         "rb_crypto_sha256_text", "rb_hash_sha256_hex", "rb_base64_encode", "rb_base64_decode",
-        "rb_datetime_format_value", "rb_time_iso8601"
+        "rb_datetime_format_value", "rb_time_iso8601", "KEYBOARD_READ_CHARACTER"
     };
     private readonly HashSet<string> _variables = new(StringComparer.Ordinal);
     private readonly StringBuilder _output = new();
@@ -152,6 +152,7 @@ internal sealed class AwkCGenerator
         AwkString text => StringLiteral(text.Value),
         AwkVariable variable => VariableName(variable.Name),
         AwkRecord => "__awk_record",
+        AwkCall call when call.Name.Equals("KEYBOARD_READ_CHARACTER", StringComparison.OrdinalIgnoreCase) && call.Arguments.Count == 0 => "rb_keyboard_read_character()",
         AwkCall call => $"{call.Name}({string.Join(", ", call.Arguments.Select(Expression))})",
         AwkUnary unary when IsString(unary.Operand) => throw new FormatException("Unary numeric operators cannot be applied to strings or $0."),
         AwkUnary unary => $"({unary.Operator}{Expression(unary.Operand)})",

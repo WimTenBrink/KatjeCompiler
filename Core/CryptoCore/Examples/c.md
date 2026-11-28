@@ -1,4 +1,8 @@
 ```c
 #include <stdio.h>
-int main(void) { puts(rb_hash_sha256_hex("hello")); return 0; }
+int main(void) {
+    puts(rb_crypto_sha384_text("hello"));
+    puts(rb_crypto_sha512_text("hello"));
+    return 0;
+}
 ```
