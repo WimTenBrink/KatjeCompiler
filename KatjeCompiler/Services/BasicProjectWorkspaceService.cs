@@ -24,6 +24,12 @@ public sealed class BasicProjectWorkspaceService
     public string GetLanguageDirectory(BasicCompilerSettings settings, string extension)
     {
         ILanguageCore language = CompilerCore.GetLanguage(NormalizeSourceExtension(extension));
+        return Path.Combine(GetRootDirectory(settings), GetLanguageFolderName(language));
+    }
+
+    public static string GetLanguageFolderName(ILanguageCore language)
+    {
+        ArgumentNullException.ThrowIfNull(language);
         string languageName = language.Id switch
         {
             "basic" => "Basic",
@@ -38,7 +44,7 @@ public sealed class BasicProjectWorkspaceService
         folderName = folderName.Trim().TrimEnd('.', ' ');
         if (string.IsNullOrWhiteSpace(folderName))
             throw new InvalidOperationException($"The language '{languageName}' does not have a usable workspace folder name.");
-        return Path.Combine(GetRootDirectory(settings), folderName);
+        return folderName;
     }
 
     public static void EnsurePlatformBinaryDirectories(string projectDirectory)
@@ -244,14 +250,23 @@ public sealed class BasicProjectWorkspaceService
             string root = GetRootDirectory(settings);
             if (!Directory.Exists(root)) return [];
             var projects = new List<ExistingProject>();
+            HashSet<string> languageFolders = CompilerCore.Languages
+                .Select(GetLanguageFolderName)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
             foreach (string rootChild in Directory.EnumerateDirectories(root))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                AddProjectsFromDirectory(rootChild);
-                foreach (string nestedProjectDirectory in Directory.EnumerateDirectories(rootChild))
+                if (!languageFolders.Contains(Path.GetFileName(rootChild)))
+                {
+                    AddProjectsFromDirectory(rootChild);
+                    continue;
+                }
+
+                foreach (string projectDirectory in Directory.EnumerateDirectories(rootChild))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    AddProjectsFromDirectory(nestedProjectDirectory);
+                    AddProjectsFromDirectory(projectDirectory);
                 }
             }
 
@@ -264,8 +279,29 @@ public sealed class BasicProjectWorkspaceService
                     cancellationToken.ThrowIfCancellationRequested();
                     string extension = Path.GetExtension(sourcePath);
                     if (!CompilerCore.IsSupportedExtension(extension)) continue;
+                    if (IsGeneratedCSource(sourcePath)) continue;
                     projects.Add(new ExistingProject(Path.GetFileNameWithoutExtension(sourcePath),
                         CompilerCore.GetLanguage(extension).Name, sourcePath));
+                }
+            }
+
+            bool IsGeneratedCSource(string sourcePath)
+            {
+                if (!Path.GetExtension(sourcePath).Equals(".c", StringComparison.OrdinalIgnoreCase)) return false;
+                if (sourcePath.EndsWith(".generated.c", StringComparison.OrdinalIgnoreCase)) return true;
+                try
+                {
+                    string source = File.ReadAllText(sourcePath);
+                    return source.TrimStart('\uFEFF', ' ', '\t', '\r', '\n')
+                        .StartsWith("/* Generated from source file:", StringComparison.Ordinal);
+                }
+                catch (IOException)
+                {
+                    return false;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    return false;
                 }
             }
             return (IReadOnlyList<ExistingProject>)projects.OrderBy(project => project.Language, StringComparer.OrdinalIgnoreCase)

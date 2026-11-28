@@ -42,7 +42,8 @@ public sealed class MdiMainForm : Form
         _logs = logs;
         _layout = layout;
         _compilerSettings = new BasicCompilerSettingsService(_settingsDirectory);
-        _projectExamples = new BasicProjectExamplesService(_settingsDirectory);
+        _projectExamples = new BasicProjectExamplesService(_settingsDirectory, _dataDirectory);
+        _projectExamples.EnsureLanguageFolders();
         _networkServerSettings = new BrowserNetworkServerSettingsService(_settingsDirectory);
         _garbageFileSettings = new BrowserGarbageFileSettingsService(_settingsDirectory);
         _browserAiAnalysis = new BrowserAiAnalysisService(providerVault, catalog, aiTasks);

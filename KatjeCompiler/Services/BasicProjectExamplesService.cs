@@ -13,12 +13,20 @@ public sealed record LanguageCodeExample(
     public override string ToString() => Name;
 }
 
-public sealed class BasicProjectExamplesService(string settingsDirectory)
+public sealed class BasicProjectExamplesService(string settingsDirectory, string dataDirectory)
 {
     private const int BuiltInCatalogVersion = 3;
     private readonly string _examplesPath = Path.Combine(settingsDirectory, "language-examples.json");
     private readonly string _catalogVersionPath = Path.Combine(settingsDirectory, "language-examples-version.json");
+    private readonly string _languageDataPath = Path.Combine(dataDirectory, "data");
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    public void EnsureLanguageFolders()
+    {
+        Directory.CreateDirectory(_languageDataPath);
+        foreach (ILanguageCore language in CompilerCore.Languages)
+            Directory.CreateDirectory(Path.Combine(_languageDataPath, BasicProjectWorkspaceService.GetLanguageFolderName(language)));
+    }
 
     public async Task<IReadOnlyList<LanguageCodeExample>> LoadAsync(CancellationToken cancellationToken = default)
     {
@@ -30,7 +38,8 @@ public sealed class BasicProjectExamplesService(string settingsDirectory)
             examples = MigrateLegacyLanguageIds(examples);
             Validate(examples);
             int catalogVersion = await LoadCatalogVersionAsync(cancellationToken).ConfigureAwait(false);
-            if (catalogVersion >= BuiltInCatalogVersion) return IncludeRuntimeExamples(examples);
+            if (catalogVersion >= BuiltInCatalogVersion)
+                return await IncludeDataAndRuntimeExamplesAsync(examples, cancellationToken).ConfigureAwait(false);
 
             LanguageCodeExample[] builtInExamples = CreateDefaults();
             Validate(builtInExamples);
@@ -46,7 +55,7 @@ public sealed class BasicProjectExamplesService(string settingsDirectory)
                 Log.Information("Added {ExampleCount} built-in language examples to {ExamplesPath}", merged.Count - examples.Length, _examplesPath);
             }
             await SaveCatalogVersionAsync(cancellationToken).ConfigureAwait(false);
-            return IncludeRuntimeExamples(merged);
+            return await IncludeDataAndRuntimeExamplesAsync(merged, cancellationToken).ConfigureAwait(false);
         }
 
         LanguageCodeExample[] defaults = CreateDefaults();
@@ -55,7 +64,55 @@ public sealed class BasicProjectExamplesService(string settingsDirectory)
         await File.WriteAllTextAsync(_examplesPath, JsonSerializer.Serialize(defaults, JsonOptions), cancellationToken).ConfigureAwait(false);
         await SaveCatalogVersionAsync(cancellationToken).ConfigureAwait(false);
         Log.Information("Created default language example catalog at {ExamplesPath} with {ExampleCount} examples", _examplesPath, defaults.Length);
-        return IncludeRuntimeExamples(defaults);
+        return await IncludeDataAndRuntimeExamplesAsync(defaults, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<LanguageCodeExample>> IncludeDataAndRuntimeExamplesAsync(
+        IReadOnlyList<LanguageCodeExample> examples, CancellationToken cancellationToken)
+    {
+        List<LanguageCodeExample> allExamples = examples.ToList();
+        allExamples.AddRange(await LoadLanguageDataExamplesAsync(cancellationToken).ConfigureAwait(false));
+        return IncludeRuntimeExamples(allExamples);
+    }
+
+    private async Task<IReadOnlyList<LanguageCodeExample>> LoadLanguageDataExamplesAsync(CancellationToken cancellationToken)
+    {
+        EnsureLanguageFolders();
+        ILanguageCore[] languages = CompilerCore.Languages.ToArray();
+        var directories = new Dictionary<ILanguageCore, string>();
+        foreach (ILanguageCore language in languages)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string directory = Path.Combine(_languageDataPath, BasicProjectWorkspaceService.GetLanguageFolderName(language));
+            Directory.CreateDirectory(directory);
+            directories.Add(language, directory);
+        }
+
+        var examples = new List<LanguageCodeExample>();
+        foreach ((ILanguageCore language, string directory) in directories)
+        {
+            foreach (string sourcePath in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string extension = Path.GetExtension(sourcePath);
+                if (!language.SourceExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)) continue;
+                string source = await File.ReadAllTextAsync(sourcePath, cancellationToken).ConfigureAwait(false);
+                if (IsGeneratedCSource(sourcePath, source)) continue;
+
+                string relativePath = Path.GetRelativePath(directory, sourcePath);
+                examples.Add(new LanguageCodeExample(language.Id, language.Name, extension,
+                    $"Data: {relativePath}", $"Source file found in the {language.Name} data folder ({relativePath}).", [], source));
+            }
+        }
+        return examples;
+    }
+
+    private static bool IsGeneratedCSource(string sourcePath, string source)
+    {
+        if (!Path.GetExtension(sourcePath).Equals(".c", StringComparison.OrdinalIgnoreCase)) return false;
+        if (sourcePath.EndsWith(".generated.c", StringComparison.OrdinalIgnoreCase)) return true;
+        return source.TrimStart('\uFEFF', ' ', '\t', '\r', '\n')
+            .StartsWith("/* Generated from source file:", StringComparison.Ordinal);
     }
 
     private static LanguageCodeExample[] MigrateLegacyLanguageIds(IEnumerable<LanguageCodeExample> examples) => examples
@@ -88,7 +145,17 @@ public sealed class BasicProjectExamplesService(string settingsDirectory)
                 {
                     var configuration = new KatjeCompilerProjectConfiguration();
                     RuntimeCoreBuildPlan plan = CompilerCore.CreateRuntimeBuildPlan(configuration, extension);
-                    _ = CompilerCore.ComposeCSource(translated, plan, configuration);
+                    try
+                    {
+                        _ = CompilerCore.ComposeCSource(translated, plan, configuration);
+                    }
+                    catch (InvalidOperationException exception) when (exception.Message.StartsWith(
+                        "Generated C requires runtime library ", StringComparison.Ordinal))
+                    {
+                        Log.Warning(exception, "Skipping {RuntimeCore} example for language {LanguageId} because its generated C requires an unavailable runtime binding",
+                            runtime.Definition.Id, languageId);
+                        continue;
+                    }
                 }
                 string requirements = runtime.Definition.RequiresSqliteAmalgamation
                     ? " Configure the SQLite amalgamation path before building."
