@@ -118,7 +118,7 @@ public sealed class BasicProjectDocument : Form
         {
             Dock = DockStyle.Fill,
             Padding = new Padding(18),
-            Text = "<root>\\<project name>\\src\\<project name>.<language extension>\r\n<root>\\<project name>\\obj\\intermediate files\r\n<root>\\<project name>\\bin\\executable\r\n<root>\\<project name>\\backups\\<project name>-<timestamp>.bak\r\n\r\nSource backups are created every five minutes while the program has unsaved edits, and before replacing an existing source file."
+            Text = "<root>\\<language>\\<project name>\\src\\<project name>.<language extension>\r\n<root>\\<language>\\<project name>\\obj\\intermediate files\r\n<root>\\<language>\\<project name>\\bin\\executable\r\n<root>\\<language>\\<project name>\\backups\\<project name>-<timestamp>.bak\r\n\r\nFor example: C:\\KatjeCompiler\\Pascal\\Example\\src\\Example.pas. Source backups are created every five minutes while the program has unsaved edits, and before replacing an existing source file."
         });
         pages.TabPages.AddRange([projectPage, _setupPage, examplesPage, existingPage, structurePage]);
         var status = new StatusStrip();

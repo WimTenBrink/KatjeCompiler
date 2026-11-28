@@ -7,7 +7,7 @@ public sealed class CompilerSettingsDocument : Form
     private readonly Action<Exception, string> _report;
     private readonly WslDistributionService _wsl = new();
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly TextBox _projectRoot = new() { Dock = DockStyle.Top, PlaceholderText = @"D:\KatjeCompiler" };
+    private readonly TextBox _projectRoot = new() { Dock = DockStyle.Top, PlaceholderText = NativeLibraryDefaults.DefaultProjectRoot };
     private readonly ComboBox _wslDistribution = new() { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly TextBox _wslCompilerPath = new() { Dock = DockStyle.Top, PlaceholderText = "clang" };
     private readonly ComboBox _defaultTargetPlatform = new() { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList };
@@ -94,7 +94,7 @@ public sealed class CompilerSettingsDocument : Form
             AutoSize = true,
             MaximumSize = new Size(800, 0),
             Margin = new Padding(3, 16, 3, 3),
-            Text = "This platform is the default for new projects; each project can still choose Windows or Linux separately in its Target control. For Linux projects, select an installed WSL distribution here and install clang inside it (for example: sudo apt install clang). Projects use <root>\\<name>\\src, obj, bin, and backups folders."
+            Text = "This platform is the default for new projects; each project can still choose Windows or Linux separately in its Target control. For Linux projects, select an installed WSL distribution here and install clang inside it (for example: sudo apt install clang). Projects use <root>\\<language>\\<name>\\src, obj, bin, and backups folders."
         });
         page.Controls.Add(layout);
         return page;

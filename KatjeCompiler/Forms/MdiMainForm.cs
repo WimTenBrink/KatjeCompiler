@@ -20,7 +20,13 @@ public sealed class MdiMainForm : Form
     private readonly string _settingsDirectory = Program.GetApplicationDataDirectory(Environment.SpecialFolder.ApplicationData);
     private ToolStripMenuItem? _saveBasicMenuItem;
     private ToolStripMenuItem? _saveBasicAsMenuItem;
+    private ToolStripMenuItem? _basicMenu;
     private ToolStripButton? _saveBasicToolbarButton;
+    private ToolStripButton? _aiTasksToolbarButton;
+    private ToolStripButton? _compileToolbarButton;
+    private ToolStripButton? _transpileToolbarButton;
+    private ToolStrip? _mainToolbar;
+    private StatusStrip? _mainStatusStrip;
     private readonly ToolStripStatusLabel _status = new("Ready") { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly System.Windows.Forms.Timer _statusTimer = new() { Interval = 30_000 };
     private bool _restoringOpenProjects;
@@ -49,15 +55,20 @@ public sealed class MdiMainForm : Form
         MenuStrip menu = BuildMenu();
         MainMenuStrip = menu;
         ToolStrip toolbar = BuildToolbar();
+        _mainToolbar = toolbar;
         var status = new StatusStrip();
+        _mainStatusStrip = status;
         status.Items.AddRange([_status, new ToolStripStatusLabel($"© {DateTime.Now.Year} Katje")]);
         Controls.Add(toolbar);
         Controls.Add(menu);
         Controls.Add(status);
         _statusTimer.Tick += (_, _) => { _statusTimer.Stop(); _status.Text = "Ready"; };
+        _aiTasks.Updated += UpdateAiTasksToolbarButton;
+        UpdateAiTasksToolbarButton(this, EventArgs.Empty);
         Shown += async (_, _) =>
         {
             RestoreMainPlacement();
+            UpdateAiTasksToolbarButton(this, EventArgs.Empty);
             await RestoreOpenProjectsAsync();
             if (Environment.GetCommandLineArgs().Length > 1) OpenPath(Environment.GetCommandLineArgs()[1]);
         };
@@ -70,7 +81,12 @@ public sealed class MdiMainForm : Form
             await PersistOpenProjectsAsync();
             if (!IsDisposed) Close();
         };
-        FormClosed += (_, _) => { _statusTimer.Stop(); _statusTimer.Dispose(); };
+        FormClosed += (_, _) =>
+        {
+            _aiTasks.Updated -= UpdateAiTasksToolbarButton;
+            _statusTimer.Stop();
+            _statusTimer.Dispose();
+        };
         MdiChildActivate += (_, _) =>
         {
             if (ActiveMdiChild is { } child)
@@ -82,27 +98,27 @@ public sealed class MdiMainForm : Form
             if (_saveBasicMenuItem is not null) _saveBasicMenuItem.Enabled = hasSourceDocument;
             if (_saveBasicAsMenuItem is not null) _saveBasicAsMenuItem.Enabled = hasSourceDocument;
             if (_saveBasicToolbarButton is not null) _saveBasicToolbarButton.Enabled = hasSourceDocument;
+            if (_compileToolbarButton is not null) _compileToolbarButton.Enabled = hasSourceDocument;
+            if (_transpileToolbarButton is not null) _transpileToolbarButton.Enabled = hasSourceDocument;
+            if (_basicMenu is not null) _basicMenu.Enabled = ActiveMdiChild is KatjeCompilerDocument;
         };
     }
 
     private MenuStrip BuildMenu()
     {
         var file = new ToolStripMenuItem("&File");
-        file.DropDownItems.Add(CreateMenu("New Programming Project...", (_, _) => OpenProjectCreator()));
-        file.DropDownItems.Add(CreateMenu("Open Existing Project...", (_, _) => OpenProjectCreator(showExistingProjects: true)));
-        file.DropDownItems.Add(CreateMenu("Open Source Program...", (_, _) => OpenKatjeCompilerPicker()));
-        _saveBasicMenuItem = CreateMenu("Save Source", (_, _) => SaveActiveSource());
+        file.DropDownItems.Add(CreateMenu("New Programming Project...", (_, _) => OpenProjectCreator(), Keys.Control | Keys.N));
+        file.DropDownItems.Add(CreateMenu("Open Existing Project...", (_, _) => OpenProjectCreator(showExistingProjects: true), Keys.Control | Keys.O));
+        file.DropDownItems.Add(CreateMenu("Open Source Program...", (_, _) => OpenKatjeCompilerPicker(), Keys.Control | Keys.Shift | Keys.O));
+        _saveBasicMenuItem = CreateMenu("Save Source", (_, _) => SaveActiveSource(), Keys.Control | Keys.S);
         _saveBasicMenuItem.Enabled = false;
         file.DropDownItems.Add(_saveBasicMenuItem);
-        _saveBasicAsMenuItem = CreateMenu("Save Source As...", (_, _) => SaveActiveSourceAs());
+        _saveBasicAsMenuItem = CreateMenu("Save Source As...", (_, _) => SaveActiveSourceAs(), Keys.Control | Keys.Shift | Keys.S);
         _saveBasicAsMenuItem.Enabled = false;
         file.DropDownItems.Add(_saveBasicAsMenuItem);
         file.DropDownItems.Add(new ToolStripSeparator());
-        file.DropDownItems.Add(CreateMenu("Open Folder Browser", (_, _) => OpenFolderBrowser()));
-        file.DropDownItems.Add(CreateMenu("Open File Browser (user folder)", (_, _) => OpenFileBrowser(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))));
-        file.DropDownItems.Add(new ToolStripSeparator());
-        file.DropDownItems.Add(CreateMenu("Close document", (_, _) => ActiveMdiChild?.Close()));
-        file.DropDownItems.Add(CreateMenu("Exit", (_, _) => Close()));
+        file.DropDownItems.Add(CreateMenu("Close Document", (_, _) => ActiveMdiChild?.Close()));
+        file.DropDownItems.Add(CreateMenu("Exit", (_, _) => Close(), Keys.Alt | Keys.F4));
         var edit = new ToolStripMenuItem("&Edit");
         edit.DropDownItems.Add(CreateMenu("Select All", (_, _) =>
         {
@@ -110,38 +126,50 @@ public sealed class MdiMainForm : Form
             else if (ActiveMdiChild?.ActiveControl is DataGridView grid) grid.SelectAll();
         }));
         var view = new ToolStripMenuItem("&View");
+        var toolbarVisibility = new ToolStripMenuItem("Toolbar") { CheckOnClick = true, Checked = true };
+        toolbarVisibility.CheckedChanged += (_, _) => { if (_mainToolbar is not null) _mainToolbar.Visible = toolbarVisibility.Checked; };
+        var statusVisibility = new ToolStripMenuItem("Status Bar") { CheckOnClick = true, Checked = true };
+        statusVisibility.CheckedChanged += (_, _) => { if (_mainStatusStrip is not null) _mainStatusStrip.Visible = statusVisibility.Checked; };
+        view.DropDownItems.Add(toolbarVisibility);
+        view.DropDownItems.Add(statusVisibility);
+        view.DropDownItems.Add(new ToolStripSeparator());
         view.DropDownItems.Add(CreateMenu("Refresh active document", (_, _) => RefreshActiveDocument()));
         var tools = new ToolStripMenuItem("&Tools");
-        tools.DropDownItems.Add(CreateMenu("System Information & Diagnostics", (_, _) => OpenSingleton<SystemInformationDocumentForm>(() => new SystemInformationDocumentForm())));
-        tools.DropDownItems.Add(CreateMenu("Application Log", (_, _) => OpenSingleton<ApplicationLogDocumentForm>(() => new ApplicationLogDocumentForm(_logs))));
-        tools.DropDownItems.Add(CreateMenu("All Tasks", (_, _) => OpenTaskManager()));
+        tools.DropDownItems.Add(CreateMenu("Background Tasks", (_, _) => OpenTaskManager()));
+        tools.DropDownItems.Add(new ToolStripSeparator());
         tools.DropDownItems.Add(CreateMenu("AI Providers & Models", (_, _) => OpenProviderSettings()));
         tools.DropDownItems.Add(CreateMenu("Compiler & Language Settings", (_, _) => OpenCompilerSettings()));
+        tools.DropDownItems.Add(new ToolStripSeparator());
+        tools.DropDownItems.Add(CreateMenu("System Information & Diagnostics", (_, _) => OpenSingleton<SystemInformationDocumentForm>(() => new SystemInformationDocumentForm())));
+        tools.DropDownItems.Add(CreateMenu("Application Log", (_, _) => OpenSingleton<ApplicationLogDocumentForm>(() => new ApplicationLogDocumentForm(_logs))));
         tools.DropDownItems.Add(CreateMenu("Git Commit", (_, _) => OpenGitCommitDocument()));
         tools.DropDownItems.Add(CreateMenu("Garbage File Cleanup Settings", (_, _) => OpenGarbageFileSettings()));
         tools.DropDownItems.Add(CreateMenu("Network Server Settings", (_, _) => OpenNetworkServerSettings()));
-        var basic = new ToolStripMenuItem("&KatjeCompiler");
-        basic.DropDownItems.Add(CreateMenu("New Project...", (_, _) => OpenProjectCreator()));
-        basic.DropDownItems.Add(CreateMenu("Open Program...", (_, _) => OpenKatjeCompilerPicker()));
-        basic.DropDownItems.Add(CreateMenu("Format BASIC Source", (_, _) => ActiveKatjeCompilerDocument()?.FormatSource()));
-        basic.DropDownItems.Add(CreateMenu("Renumber BASIC Lines", (_, _) => ActiveKatjeCompilerDocument()?.RenumberLines()));
-        basic.DropDownItems.Add(CreateMenu("View Generated C", (_, _) => ActiveKatjeCompilerDocument()?.ShowGeneratedC()));
-        basic.DropDownItems.Add(CreateMenu("Step Interpreter (F10)", (_, _) => ActiveKatjeCompilerDocument()?.StepInterpreter()));
-        basic.DropDownItems.Add(CreateMenu("Compile with configured C compiler (F7)", (_, _) => ActiveKatjeCompilerDocument()?.CompileAsync()));
-        var browser = new ToolStripMenuItem("&Web Browser");
+        _basicMenu = new ToolStripMenuItem("&BASIC") { Enabled = false };
+        _basicMenu.DropDownItems.Add(CreateMenu("Format Source", (_, _) => ActiveKatjeCompilerDocument()?.FormatSource()));
+        _basicMenu.DropDownItems.Add(CreateMenu("Renumber Lines", (_, _) => ActiveKatjeCompilerDocument()?.RenumberLines()));
+        _basicMenu.DropDownItems.Add(CreateMenu("View Generated C", (_, _) => ActiveKatjeCompilerDocument()?.ShowGeneratedC()));
+        _basicMenu.DropDownItems.Add(CreateMenu("Step Interpreter (F10)", (_, _) => ActiveKatjeCompilerDocument()?.StepInterpreter(), Keys.F10));
+        _basicMenu.DropDownItems.Add(CreateMenu("Compile (F7)", (_, _) => ActiveKatjeCompilerDocument()?.CompileAsync(), Keys.F7));
+        var browser = new ToolStripMenuItem("&Browse");
+        browser.DropDownItems.Add(CreateMenu("Open Folder Browser", (_, _) => OpenFolderBrowser()));
+        browser.DropDownItems.Add(CreateMenu("Open File Browser (user folder)", (_, _) => OpenFileBrowser(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))));
+        browser.DropDownItems.Add(new ToolStripSeparator());
         browser.DropDownItems.Add(CreateMenu("Open default browser", (_, _) => _ = OpenDefaultBrowserAsync()));
         browser.DropDownItems.Add(CreateMenu("Manage sessions and cookie storage", (_, _) => BrowserWorkspace.OpenSessions(this, _webBrowser, Report,
             _browserAiAnalysis.CreatePrivacyAnalysisCallback())));
         browser.DropDownItems.Add(CreateMenu("Manage favorites", (_, _) => BrowserWorkspace.OpenFavorites(this, _webBrowser, Report,
             _browserAiAnalysis.CreatePrivacyAnalysisCallback())));
         var ai = new ToolStripMenuItem("&AI");
+        ai.DropDownItems.Add(CreateMenu("Tasks...", (_, _) => OpenTaskManager(), Keys.Control | Keys.Shift | Keys.T));
+        ai.DropDownItems.Add(new ToolStripSeparator());
         ai.DropDownItems.Add(CreateMenu("Chat", (_, _) => OpenChat()));
         var windows = new ToolStripMenuItem("&Window");
         windows.DropDownItems.Add(CreateMenu("Cascade", (_, _) => LayoutMdi(MdiLayout.Cascade)));
         windows.DropDownItems.Add(CreateMenu("Tile horizontally", (_, _) => LayoutMdi(MdiLayout.TileHorizontal)));
         windows.DropDownItems.Add(CreateMenu("Tile vertically", (_, _) => LayoutMdi(MdiLayout.TileVertical)));
         windows.DropDownItems.Add(CreateMenu("Arrange icons", (_, _) => LayoutMdi(MdiLayout.ArrangeIcons)));
-        windows.DropDownItems.Add(CreateMenu("Close active document", (_, _) => ActiveMdiChild?.Close()));
+        windows.DropDownItems.Add(CreateMenu("Close Active Document", (_, _) => ActiveMdiChild?.Close(), Keys.Control | Keys.F4));
         windows.DropDownItems.Add(CreateMenu("Close all documents", (_, _) => { foreach (Form child in MdiChildren.ToArray()) child.Close(); }));
         var help = new ToolStripMenuItem("&Help");
         help.DropDownItems.Add(CreateMenu("Manual", (_, _) => OpenManual()));
@@ -187,34 +215,63 @@ public sealed class MdiMainForm : Form
         help.DropDownItems.Add(new ToolStripSeparator());
         help.DropDownItems.Add(CreateMenu("About KatjeCompiler", (_, _) => OpenManual()));
         var menu = new MenuStrip { MdiWindowListItem = windows };
-        menu.Items.AddRange([file, edit, view, basic, browser, ai, tools, windows, help]);
+        menu.Items.AddRange([file, edit, view, _basicMenu, browser, ai, tools, windows, help]);
         return menu;
     }
 
     private ToolStrip BuildToolbar()
     {
-        var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.Top };
-        toolbar.Items.Add(new ToolStripButton("New Project", null, (_, _) => OpenProjectCreator()) { ToolTipText = "Create a named project in any registered language" });
-        toolbar.Items.Add(new ToolStripButton("Open Project", null, (_, _) => OpenProjectCreator(showExistingProjects: true)) { ToolTipText = "Browse existing projects grouped by language" });
-        toolbar.Items.Add(new ToolStripButton("Open Source", null, (_, _) => OpenKatjeCompilerPicker()) { ToolTipText = "Open a source file supported by a registered language core" });
-        _saveBasicToolbarButton = new ToolStripButton("Save Source", null, (_, _) => SaveActiveSource()) { ToolTipText = "Save the active source document", Enabled = false };
+        var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.Top, ImageScalingSize = new Size(20, 20) };
+        toolbar.Items.Add(new ToolStripButton("New Project", null, (_, _) => OpenProjectCreator()) { ToolTipText = "Create a project in any supported language" });
+        toolbar.Items.Add(new ToolStripButton("Open Project", null, (_, _) => OpenProjectCreator(showExistingProjects: true)) { ToolTipText = "Find and open an existing project" });
+        toolbar.Items.Add(new ToolStripButton("Open Source", null, (_, _) => OpenKatjeCompilerPicker()) { ToolTipText = "Open a source file" });
+        _saveBasicToolbarButton = new ToolStripButton("Save", null, (_, _) => SaveActiveSource()) { ToolTipText = "Save the active source document", Enabled = false };
         toolbar.Items.Add(_saveBasicToolbarButton);
-        toolbar.Items.Add(new ToolStripButton("Compile (F7)", null, (_, _) => ActiveKatjeCompilerDocument()?.CompileAsync()) { ToolTipText = "Compile with the configured C compiler" });
-        toolbar.Items.Add(new ToolStripButton("Transpile", null, (_, _) => ActiveKatjeCompilerDocument()?.TranspileAsync()) { ToolTipText = "Generate BASIC project C without compiling it" });
+        _compileToolbarButton = new ToolStripButton("Compile (F7)", null, (_, _) => CompileActiveProgram()) { ToolTipText = "Build the active BASIC or translated-language project", Enabled = false };
+        toolbar.Items.Add(_compileToolbarButton);
+        _transpileToolbarButton = new ToolStripButton("Transpile", null, (_, _) => TranspileActiveProgram()) { ToolTipText = "Translate the active source without compiling it", Enabled = false };
+        toolbar.Items.Add(_transpileToolbarButton);
         toolbar.Items.Add(new ToolStripSeparator());
-        toolbar.Items.Add(new ToolStripButton("Folder Browser", null, (_, _) => OpenFolderBrowser()) { ToolTipText = "Browse folders" });
-        toolbar.Items.Add(new ToolStripButton("File Browser", null, (_, _) => OpenFileBrowser(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))) { ToolTipText = "Browse files in the user folder" });
-        toolbar.Items.Add(new ToolStripButton("Web Browser", null, (_, _) => _ = OpenDefaultBrowserAsync()) { ToolTipText = "Open the default Web Browser" });
+        _aiTasksToolbarButton = new ToolStripButton("AI Tasks", null, (_, _) => OpenTaskManager()) { ToolTipText = "View, cancel, retry, and review AI background tasks" };
+        toolbar.Items.Add(_aiTasksToolbarButton);
         toolbar.Items.Add(new ToolStripButton("AI Chat", null, (_, _) => OpenChat()) { ToolTipText = "Open AI Chat" });
         toolbar.Items.Add(new ToolStripSeparator());
-        toolbar.Items.Add(new ToolStripButton("All Tasks", null, (_, _) => OpenTaskManager()) { ToolTipText = "View background tasks" });
-        toolbar.Items.Add(new ToolStripButton("AI Providers", null, (_, _) => OpenProviderSettings()) { ToolTipText = "Manage AI providers, models, and keys" });
-        toolbar.Items.Add(new ToolStripButton("Compilers", null, (_, _) => OpenCompilerSettings()) { ToolTipText = "Configure Clang, WSL, and project root" });
-        toolbar.Items.Add(new ToolStripButton("Git Commit", null, (_, _) => OpenGitCommitDocument()) { ToolTipText = "Select a repository and commit chosen changes" });
-        toolbar.Items.Add(new ToolStripSeparator());
+        toolbar.Items.Add(new ToolStripButton("Settings", null, (_, _) => OpenCompilerSettings()) { ToolTipText = "Configure compilers, language, and workspace settings" });
         toolbar.Items.Add(new ToolStripButton("Diagnostics", null, (_, _) => OpenSingleton<SystemInformationDocumentForm>(() => new SystemInformationDocumentForm())) { ToolTipText = "System Information and Application Diagnostics" });
-        toolbar.Items.Add(new ToolStripButton("Application Log", null, (_, _) => OpenSingleton<ApplicationLogDocumentForm>(() => new ApplicationLogDocumentForm(_logs))) { ToolTipText = "View the application log" });
+        var layouts = new ToolStripDropDownButton("Window Layout") { ToolTipText = "Arrange open documents" };
+        layouts.DropDownItems.Add(CreateMenu("Cascade", (_, _) => LayoutMdi(MdiLayout.Cascade)));
+        layouts.DropDownItems.Add(CreateMenu("Tile Horizontally", (_, _) => LayoutMdi(MdiLayout.TileHorizontal)));
+        layouts.DropDownItems.Add(CreateMenu("Tile Vertically", (_, _) => LayoutMdi(MdiLayout.TileVertical)));
+        toolbar.Items.Add(layouts);
         return toolbar;
+    }
+
+    private void CompileActiveProgram()
+    {
+        if (ActiveMdiChild is KatjeCompilerDocument basic) _ = basic.CompileAsync();
+        else if (ActiveMdiChild is SourceCodeDocument source) source.CompileProgram();
+    }
+
+    private void TranspileActiveProgram()
+    {
+        if (ActiveMdiChild is KatjeCompilerDocument basic) _ = basic.TranspileAsync();
+        else if (ActiveMdiChild is SourceCodeDocument source) source.TranspileProgram();
+    }
+
+    private void UpdateAiTasksToolbarButton(object? sender, EventArgs args)
+    {
+        if (IsDisposed || Disposing || !IsHandleCreated) return;
+        if (InvokeRequired)
+        {
+            try { BeginInvoke(() => UpdateAiTasksToolbarButton(sender, args)); }
+            catch (InvalidOperationException) when (IsDisposed || Disposing) { }
+            return;
+        }
+        if (_aiTasksToolbarButton is null) return;
+        IReadOnlyList<AiTaskRecord> tasks = _aiTasks.GetTasks();
+        int active = tasks.Count(task => task.Status is AiTaskStatus.Queued or AiTaskStatus.Running);
+        int failed = tasks.Count(task => task.Status == AiTaskStatus.Failed);
+        _aiTasksToolbarButton.Text = active > 0 ? $"AI Tasks ({active} active)" : failed > 0 ? $"AI Tasks ({failed} failed)" : "AI Tasks";
     }
 
     private void OpenProjectCreator(bool showExistingProjects = false)
@@ -877,9 +934,9 @@ public sealed class MdiMainForm : Form
         document.Show();
     }
 
-    private static ToolStripMenuItem CreateMenu(string label, EventHandler handler)
+    private static ToolStripMenuItem CreateMenu(string label, EventHandler handler, Keys shortcutKeys = Keys.None)
     {
-        var item = new ToolStripMenuItem(label);
+        var item = new ToolStripMenuItem(label) { ShortcutKeys = shortcutKeys };
         item.Click += handler;
         return item;
     }

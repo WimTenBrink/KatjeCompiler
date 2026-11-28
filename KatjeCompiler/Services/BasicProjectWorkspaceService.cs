@@ -5,7 +5,41 @@ public sealed record ExistingProject(string Name, string Language, string Source
 public sealed class BasicProjectWorkspaceService
 {
     public string GetProjectDirectory(BasicCompilerSettings settings, string projectName) =>
-        Path.Combine(GetRootDirectory(settings), ValidateProjectName(projectName));
+        GetProjectDirectory(settings, projectName, ".bas");
+
+    public string GetProjectDirectory(BasicCompilerSettings settings, string projectName, string extension)
+    {
+        string name = ValidateProjectName(projectName);
+        string normalizedExtension = NormalizeSourceExtension(extension);
+        string root = GetRootDirectory(settings);
+        string languageDirectory = GetLanguageDirectory(settings, normalizedExtension);
+        string languageProjectDirectory = Path.Combine(languageDirectory, name);
+        if (Directory.Exists(languageProjectDirectory)) return languageProjectDirectory;
+
+        string legacyProjectDirectory = Path.Combine(root, name);
+        string legacySourcePath = Path.Combine(legacyProjectDirectory, "src", name + normalizedExtension);
+        return File.Exists(legacySourcePath) ? legacyProjectDirectory : languageProjectDirectory;
+    }
+
+    public string GetLanguageDirectory(BasicCompilerSettings settings, string extension)
+    {
+        ILanguageCore language = CompilerCore.GetLanguage(NormalizeSourceExtension(extension));
+        string languageName = language.Id switch
+        {
+            "basic" => "Basic",
+            "pascal" => "Pascal",
+            "c" => "C",
+            _ => language.Name.Split(" (", 2, StringSplitOptions.None)[0].Trim()
+        };
+        string folderName = string.Concat(languageName.Select(character =>
+            Path.GetInvalidFileNameChars().Contains(character) || character is '/' or '\\' ? '-' : character));
+        if (languageName.Where(char.IsLetter).All(char.IsUpper))
+            folderName = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(folderName.ToLowerInvariant());
+        folderName = folderName.Trim().TrimEnd('.', ' ');
+        if (string.IsNullOrWhiteSpace(folderName))
+            throw new InvalidOperationException($"The language '{languageName}' does not have a usable workspace folder name.");
+        return Path.Combine(GetRootDirectory(settings), folderName);
+    }
 
     public static void EnsurePlatformBinaryDirectories(string projectDirectory)
     {
@@ -14,14 +48,21 @@ public sealed class BasicProjectWorkspaceService
     }
 
     public string GetConfigurationPath(BasicCompilerSettings settings, string projectName) =>
-        Path.Combine(GetProjectDirectory(settings, projectName), "katjecompiler-project.json");
+        GetConfigurationPath(settings, projectName, ".bas");
 
-    public async Task<KatjeCompilerProjectConfiguration> LoadConfigurationAsync(BasicCompilerSettings settings, string projectName, CancellationToken cancellationToken = default)
+    public string GetConfigurationPath(BasicCompilerSettings settings, string projectName, string extension) =>
+        Path.Combine(GetProjectDirectory(settings, projectName, extension), "katjecompiler-project.json");
+
+    public Task<KatjeCompilerProjectConfiguration> LoadConfigurationAsync(BasicCompilerSettings settings, string projectName,
+        CancellationToken cancellationToken = default) => LoadConfigurationAsync(settings, projectName, ".bas", cancellationToken);
+
+    public async Task<KatjeCompilerProjectConfiguration> LoadConfigurationAsync(BasicCompilerSettings settings, string projectName,
+        string extension, CancellationToken cancellationToken = default)
     {
-        string path = GetConfigurationPath(settings, projectName);
+        string path = GetConfigurationPath(settings, projectName, extension);
         if (!File.Exists(path))
         {
-            string legacyPath = Path.Combine(GetProjectDirectory(settings, projectName), "retrobasic-project.json");
+            string legacyPath = Path.Combine(GetProjectDirectory(settings, projectName, extension), "retrobasic-project.json");
             if (!File.Exists(legacyPath)) return new KatjeCompilerProjectConfiguration();
             path = legacyPath;
         }
@@ -32,19 +73,28 @@ public sealed class BasicProjectWorkspaceService
         return configuration;
     }
 
-    public async Task SaveConfigurationAsync(BasicCompilerSettings settings, string projectName, string targetPlatform, CancellationToken cancellationToken = default)
+    public Task SaveConfigurationAsync(BasicCompilerSettings settings, string projectName, string targetPlatform,
+        CancellationToken cancellationToken = default) => SaveConfigurationAsync(settings, projectName, ".bas", targetPlatform, cancellationToken);
+
+    public async Task SaveConfigurationAsync(BasicCompilerSettings settings, string projectName, string extension,
+        string targetPlatform, CancellationToken cancellationToken = default)
     {
         ValidateTargetPlatform(targetPlatform);
-        KatjeCompilerProjectConfiguration current = await LoadConfigurationAsync(settings, projectName, cancellationToken).ConfigureAwait(false);
-        await SaveConfigurationAsync(settings, projectName, current with { TargetPlatform = targetPlatform }, cancellationToken).ConfigureAwait(false);
+        KatjeCompilerProjectConfiguration current = await LoadConfigurationAsync(settings, projectName, extension, cancellationToken).ConfigureAwait(false);
+        await SaveConfigurationAsync(settings, projectName, extension, current with { TargetPlatform = targetPlatform }, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task SaveConfigurationAsync(BasicCompilerSettings settings, string projectName, KatjeCompilerProjectConfiguration configuration, CancellationToken cancellationToken = default)
+    public Task SaveConfigurationAsync(BasicCompilerSettings settings, string projectName,
+        KatjeCompilerProjectConfiguration configuration, CancellationToken cancellationToken = default) =>
+        SaveConfigurationAsync(settings, projectName, ".bas", configuration, cancellationToken);
+
+    public async Task SaveConfigurationAsync(BasicCompilerSettings settings, string projectName, string extension,
+        KatjeCompilerProjectConfiguration configuration, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ValidateTargetPlatform(configuration.TargetPlatform);
         _ = CompilerCore.CreateRuntimeBuildPlan(configuration);
-        string path = GetConfigurationPath(settings, projectName);
+        string path = GetConfigurationPath(settings, projectName, extension);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string json = JsonSerializer.Serialize(configuration, new JsonSerializerOptions { WriteIndented = true });
         await File.WriteAllTextAsync(path, json, cancellationToken).ConfigureAwait(false);
@@ -57,7 +107,7 @@ public sealed class BasicProjectWorkspaceService
     }
 
     public string GetSourcePath(BasicCompilerSettings settings, string projectName, string extension = ".bas") =>
-        Path.Combine(GetProjectDirectory(settings, projectName), "src", ValidateProjectName(projectName) + NormalizeSourceExtension(extension));
+        Path.Combine(GetProjectDirectory(settings, projectName, extension), "src", ValidateProjectName(projectName) + NormalizeSourceExtension(extension));
 
     public static string NormalizeSourceExtension(string extension) => CompilerCore.NormalizeSourceExtension(extension);
 
@@ -66,10 +116,7 @@ public sealed class BasicProjectWorkspaceService
     public static string GetRootDirectory(BasicCompilerSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        string root = string.IsNullOrWhiteSpace(settings.ProjectRoot) ? @"D:\KatjeCompiler" : settings.ProjectRoot.Trim();
-        if (string.Equals(root, @"D:\KatjeCompiler", StringComparison.OrdinalIgnoreCase) &&
-            !Directory.Exists(root) && Directory.Exists(@"D:\RetroBASIC"))
-            root = @"D:\RetroBASIC";
+        string root = string.IsNullOrWhiteSpace(settings.ProjectRoot) ? NativeLibraryDefaults.DefaultProjectRoot : settings.ProjectRoot.Trim();
         return Path.GetFullPath(root);
     }
 
@@ -99,14 +146,14 @@ public sealed class BasicProjectWorkspaceService
     {
         string requestedName = ValidateProjectName(projectName);
         string normalizedExtension = NormalizeSourceExtension(extension);
-        string rootDirectory = GetRootDirectory(settings);
-        Directory.CreateDirectory(rootDirectory);
+        string languageDirectory = GetLanguageDirectory(settings, normalizedExtension);
+        Directory.CreateDirectory(languageDirectory);
         for (int index = 0; ; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string name = GetIndexedProjectName(requestedName, index);
-            string projectDirectory = Path.Combine(rootDirectory, name);
-            string reservationPath = Path.Combine(rootDirectory, $".{name}.creating");
+            string projectDirectory = GetProjectDirectory(settings, name, normalizedExtension);
+            string reservationPath = Path.Combine(languageDirectory, $".{name}.creating");
             if (Directory.Exists(projectDirectory)) continue;
             FileStream reservation;
             try { reservation = new FileStream(reservationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
@@ -123,7 +170,7 @@ public sealed class BasicProjectWorkspaceService
                     EnsurePlatformBinaryDirectories(projectDirectory);
                     Directory.CreateDirectory(Path.Combine(projectDirectory, "backups"));
                     await File.WriteAllTextAsync(sourcePath, initialSource ?? string.Empty, cancellationToken).ConfigureAwait(false);
-                    await SaveConfigurationAsync(settings, name, configuration, cancellationToken).ConfigureAwait(false);
+                    await SaveConfigurationAsync(settings, name, normalizedExtension, configuration, cancellationToken).ConfigureAwait(false);
                     return sourcePath;
                 }
                 catch (IOException) when (Directory.Exists(projectDirectory) && File.Exists(GetSourcePath(settings, name, normalizedExtension)))
@@ -144,16 +191,16 @@ public sealed class BasicProjectWorkspaceService
         string fullSourcePath = Path.GetFullPath(sourcePath);
         string requestedName = ValidateProjectName(Path.GetFileNameWithoutExtension(fullSourcePath));
         string extension = NormalizeSourceExtension(Path.GetExtension(fullSourcePath));
-        string rootDirectory = GetRootDirectory(settings);
-        Directory.CreateDirectory(rootDirectory);
+        string languageDirectory = GetLanguageDirectory(settings, extension);
+        Directory.CreateDirectory(languageDirectory);
         for (int index = 0; ; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string name = GetIndexedProjectName(requestedName, index);
-            string projectDirectory = GetProjectDirectory(settings, name);
+            string projectDirectory = GetProjectDirectory(settings, name, extension);
             string targetPath = GetSourcePath(settings, name, extension);
             if (string.Equals(fullSourcePath, targetPath, StringComparison.OrdinalIgnoreCase)) return targetPath;
-            string reservationPath = Path.Combine(rootDirectory, $".{name}.creating");
+            string reservationPath = Path.Combine(languageDirectory, $".{name}.creating");
             if (Directory.Exists(projectDirectory)) continue;
             FileStream reservation;
             try { reservation = new FileStream(reservationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
@@ -197,11 +244,21 @@ public sealed class BasicProjectWorkspaceService
             string root = GetRootDirectory(settings);
             if (!Directory.Exists(root)) return [];
             var projects = new List<ExistingProject>();
-            foreach (string projectDirectory in Directory.EnumerateDirectories(root))
+            foreach (string rootChild in Directory.EnumerateDirectories(root))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                AddProjectsFromDirectory(rootChild);
+                foreach (string nestedProjectDirectory in Directory.EnumerateDirectories(rootChild))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    AddProjectsFromDirectory(nestedProjectDirectory);
+                }
+            }
+
+            void AddProjectsFromDirectory(string projectDirectory)
+            {
                 string sourceDirectory = Path.Combine(projectDirectory, "src");
-                if (!Directory.Exists(sourceDirectory)) continue;
+                if (!Directory.Exists(sourceDirectory)) return;
                 foreach (string sourcePath in Directory.EnumerateFiles(sourceDirectory))
                 {
                     cancellationToken.ThrowIfCancellationRequested();

@@ -16,6 +16,39 @@ Practical future Runtime Core candidates are bounded collections, ZIP/DEFLATE co
 
 The newly available bounded language starters include Scheme, Smalltalk, Oberon, Modula-3, Simula, Ada, Eiffel, OCaml, Haskell, Erlang, Elixir, D, Nim, Crystal, Ruby, J, APL, K, Prolog, Genie, Befunge-93, and Brainfuck. Most currently translate literal console output; D also demonstrates class/interface dispatch, and Befunge and Brainfuck translate to bounded C interpreters. `CObjectModelEmitter` provides reusable C class, method, and interface-dispatch generation for language frontend authors. Remaining language candidates include Logo, V, Seed7, Red/Rebol, Euphoria, Icon/SNOBOL4, and BETA. BASIC and Pascal math use MathCore; console-producing languages use ConsoleCore. When C source uses SQLiteCore APIs, configure a local official `sqlite3.c` amalgamation in Build Options (download `sqlite-amalgamation-<version>.zip` from [sqlite.org](https://sqlite.org/download.html)). No runtime selection is needed when SQLite is unused. Graphics and AudioCore programs require SDL2 development files; audio playback also needs an audio device at run time. BASIC's legacy console, graphics, and file helpers are being migrated incrementally.
 
+## Suggested improvement roadmap
+
+These are proposals, not claims about implemented behavior. The best return is likely to come from making the existing compiler and editor capabilities more consistent before adding many more shallow language starters.
+
+### Deepen and clarify language support
+
+- Present languages in clear tiers: established translator, bounded learning dialect, or experimental starter. Make each tier's supported syntax and missing features visible in project creation, examples, and manuals; a language name in the catalog should not imply a complete standard implementation.
+- Grow a small number of useful frontends beyond literal output first. **Logo** is a natural next step because GraphicsCore already exists and turtle graphics would make the language immediately distinctive. **F#** complements the existing OCaml/Haskell functional starters, while **Component Pascal** fits the Oberon/Modula-2 family. Seed7, Icon/SNOBOL4, V, and Red/Rebol are good later candidates if there is sustained interest. Treat C++ or Rust as larger projects requiring carefully bounded semantics, not quick additions to the starter catalog.
+- Add a repeatable conformance suite for every language: valid and invalid source fixtures, expected diagnostics, generated-C checks, and compile/run examples where supported. Test runtime bindings against the same source-language examples and keep the published compatibility matrix synchronized with the registered bindings.
+- Improve generated-C and compiler diagnostics with source locations and navigation back to the originating source. This will become more important as language cores grow beyond small examples.
+
+### Make AI assistance a safer, more capable coding workflow
+
+The project assistant already supports multiple providers, prompts with project source context, cancellation, saved request history, explicit approval, and translator validation for AutoFix. A Copilot provider is registered against the OpenAI-compatible `api.githubcopilot.com` endpoint, but the current assistant's provider selection uses a named API-key credential; GitHub-account sign-in is a separate capability that is not provided by that configuration alone.
+
+- Before building account sign-in, confirm the official supported authentication and product-access path for third-party clients, including the applicable Copilot plan and service terms. Do not collect GitHub passwords or emulate a first-party client. If supported, use an appropriate OAuth/device authorization flow, least-privilege scopes, clear sign-in/sign-out and token-revocation behavior, and protected token storage.
+- Let users ask questions without proposing a replacement, then offer reviewable diffs rather than only a complete-file replacement. A later step could support explicitly selected multi-file changes, with per-file approval and validation/build results before anything is written. Keep the existing cancellation, background-task reporting, and validation gates.
+- Show exactly which files, selections, diagnostics, and other context will be sent to a provider. Give users controls for project-history retention and removal because the current saved requests can contain source code and prompts.
+
+### Add optional dockable tool windows without losing MDI
+
+The current workspace is MDI, and each project document owns a Help tab. Consider keeping source/project documents as MDI children while introducing dockable tool windows: make Help a single context-aware panel docked on the right by default, with Project Files/Explorer on the left and Build Output, diagnostics, and All Tasks available along the bottom. AI chat could be docked or tabbed alongside Help. Persist panel visibility, docking, and sizes; offer a one-command reset to the default layout; and retain keyboard navigation, high-DPI behavior, and a useful fallback layout. Prefer a maintained WinForms docking component after checking its license and compatibility rather than adding a custom docking implementation. Help should follow the active project and show only manuals relevant to that language.
+
+### Prioritize runtime additions by reuse and safety
+
+The strongest near-term runtime candidates are **bounded collections** (arrays/lists/maps), **HTTP(S)** for higher-level network use, and **image loading/encoding** to complement GraphicsCore. Secure XML and ZIP/DEFLATE are also broadly useful; UUIDs and small configuration-file support are smaller additions. For HTTP(S), use a maintained TLS implementation or platform facility rather than implementing TLS, and document supported protocols. For process launching, use an argument-list API rather than a shell command string and enforce cancellation, timeouts, and output limits. Each runtime should define ownership, maximum sizes, error reporting, Windows/Linux behavior, language bindings, and examples before being advertised as supported.
+
+### Simplify and polish the existing surface
+
+- Replace BASIC-specific wording on shared project/editor actions with language-neutral labels; keep genuinely BASIC-only operations such as line renumbering clearly scoped to BASIC.
+- The compiler, browser, file/folder viewers, Git tools, cleanup settings, and network-server settings make this a broad application. Keep compiler workflows prominent and consider making less-used utilities optional or grouping them as tools/extensions rather than removing them without usage evidence.
+- Finish migrating BASIC's legacy console, graphics, and file helpers, then retire duplicate paths only after their replacements and examples are verified. Preserve the existing generated-C pruning and per-project runtime binding model.
+
 ## Build and native compiler setup
 
 - .NET 10 SDK
@@ -27,7 +60,8 @@ Install LLVM Clang using the [official LLVM release downloads](https://github.co
 
 Clang is a cross-compiler, not a universal SDK bundle: cross-target builds need the target's headers, linker, C runtime, system libraries, and any target-specific dependencies. The Windows Visual Studio compiler is automatically discovered as a fallback for non-SDL2 Windows builds.
 
-Use **Tools > Compiler & Language Settings > Project & WSL** to set the workspace root (default `D:\KatjeCompiler`) and choose an installed WSL distribution. Install Clang inside that distribution (Ubuntu: `sudo apt update && sudo apt install clang`); set each project's Target to Linux to build and run through that distro. Projects contain `src`, `obj`, `bin\\Windows`, `bin\\Linux`, and `backups` folders. WSL builds require Clang installed and available on `PATH` inside the selected distribution; WSL `/etc/fstab` mount warnings are a separate distribution configuration issue. **File > Open Existing Project** lists supported projects grouped by language; creating a project whose name already exists automatically appends the next available numeric suffix instead of overwriting it. **Tools > Git Commit** selects repository changes and creates a local commit without pushing. See the [manual](Manual.md) for details.
+Use **Tools > Compiler & Language Settings > Project & WSL** to set the workspace root (default `C:\KatjeCompiler`) and choose an installed WSL distribution. New projects are grouped by language, for example `C:\KatjeCompiler\Pascal\Hello\src\Hello.pas` and `C:\KatjeCompiler\Basic\Hello\src\Hello.bas`; each project also contains `obj`, `bin\Windows`, `bin\Linux`, and `backups` folders.
+Install Clang inside the selected WSL distribution (Ubuntu: `sudo apt update && sudo apt install clang`) and set each project's Target to Linux to build and run through that distro. WSL builds require Clang installed and available on `PATH` inside the selected distribution; WSL `/etc/fstab` mount warnings are a separate distribution configuration issue. **File > Open Existing Project** lists supported projects grouped by language and continues to discover older projects stored directly under the workspace root; duplicate names in different languages no longer collide. **Tools > Git Commit** selects a repository and commits chosen files locally without pushing. See the [manual](Manual.md) for details.
 
 Build the application with `dotnet build KatjeCompiler\KatjeCompiler.csproj -c Release`.
 

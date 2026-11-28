@@ -95,6 +95,7 @@ public sealed class SourceCodeDocument : Form
     public void SaveProgram() => _ = SaveToPathAsync(_sourcePath ?? string.Empty);
     public void SaveProgramAs() => OpenSavePicker();
     public void CompileProgram() => _ = CompileAsync();
+    public void TranspileProgram() => _ = TranspileAsync();
     public void RunCompiledProgram() => _ = RunCompiledAsync();
 
     private string LanguageName => _languageCore.Name;
@@ -103,7 +104,7 @@ public sealed class SourceCodeDocument : Form
     {
         string sourcePath = _sourcePath ?? throw new InvalidOperationException("Save this source into a project before browsing its files.");
         BasicCompilerSettings settings = await _settings.LoadAsync(cancellationToken).ConfigureAwait(false);
-        return _workspace.GetProjectDirectory(settings, Path.GetFileNameWithoutExtension(sourcePath));
+        return _workspace.GetProjectDirectory(settings, Path.GetFileNameWithoutExtension(sourcePath), _extension);
     }
 
     private void OpenProjectFile(string path)
@@ -220,7 +221,7 @@ public sealed class SourceCodeDocument : Form
             KatjeCompilerProjectConfiguration configuration = await _tasks.Enqueue("Load project build target", async context =>
             {
                 BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
-                return await _workspace.LoadConfigurationAsync(settings, Path.GetFileNameWithoutExtension(managedPath), context.CancellationToken).ConfigureAwait(false);
+                return await _workspace.LoadConfigurationAsync(settings, Path.GetFileNameWithoutExtension(managedPath), _extension, context.CancellationToken).ConfigureAwait(false);
             }, _lifetime.Token);
             _loadingTarget = true;
             _projectTarget.SelectedItem = configuration.TargetPlatform;
@@ -260,12 +261,12 @@ public sealed class SourceCodeDocument : Form
                 BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
                 string projectName = Path.GetFileNameWithoutExtension(fullPath);
                 string target = _workspace.GetSourcePath(settings, projectName, _extension);
-                string projectDirectory = _workspace.GetProjectDirectory(settings, projectName);
+                string projectDirectory = _workspace.GetProjectDirectory(settings, projectName, _extension);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 Directory.CreateDirectory(Path.Combine(projectDirectory, "obj"));
                 BasicProjectWorkspaceService.EnsurePlatformBinaryDirectories(projectDirectory);
                 Directory.CreateDirectory(Path.Combine(projectDirectory, "backups"));
-                await _workspace.SaveConfigurationAsync(settings, projectName, configuration, context.CancellationToken).ConfigureAwait(false);
+                await _workspace.SaveConfigurationAsync(settings, projectName, _extension, configuration, context.CancellationToken).ConfigureAwait(false);
                 if (File.Exists(target))
                 {
                     string oldSource = await File.ReadAllTextAsync(target, context.CancellationToken).ConfigureAwait(false);
@@ -353,9 +354,9 @@ public sealed class SourceCodeDocument : Form
             {
                 context.AddMessage("System", $"Translating {_languageCore.Name} source and composing its available runtime bindings; native compilation is skipped.");
                 BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
-                KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, projectName, context.CancellationToken).ConfigureAwait(false);
+                KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, projectName, _extension, context.CancellationToken).ConfigureAwait(false);
                 string sourceFile = _workspace.GetSourcePath(settings, projectName, _extension);
-                string cPath = Path.Combine(_workspace.GetProjectDirectory(settings, projectName), "src", projectName + ".generated.c");
+                string cPath = Path.Combine(_workspace.GetProjectDirectory(settings, projectName, _extension), "src", projectName + ".generated.c");
                 string generatedC = CompilerCore.TranslateToC(_extension, source);
                 RuntimeCoreBuildPlan runtimePlan = CompilerCore.CreateRuntimeBuildPlan(project, _extension);
                 generatedC = CompilerCore.ComposeCSource(generatedC, runtimePlan, project,
@@ -405,11 +406,11 @@ public sealed class SourceCodeDocument : Form
             BuildArtifact artifact = await _tasks.Enqueue($"Build {LanguageName} project", async context =>
             {
                 BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
-                KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, projectName, context.CancellationToken).ConfigureAwait(false);
+                KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, projectName, _extension, context.CancellationToken).ConfigureAwait(false);
                 bool useWsl = project.TargetPlatform == "Linux";
                 if (useWsl && string.IsNullOrWhiteSpace(settings.WslDistribution))
                     throw new InvalidOperationException("This project targets Linux, but no WSL distribution is selected. Choose one in Compiler & Language Settings.");
-                string projectDirectory = _workspace.GetProjectDirectory(settings, projectName);
+                string projectDirectory = _workspace.GetProjectDirectory(settings, projectName, _extension);
                 string sourceFile = _workspace.GetSourcePath(settings, projectName, _extension);
                 string cPath = Path.Combine(projectDirectory, "src", projectName + ".generated.c");
                 string generatedC = CompilerCore.TranslateToC(_extension, source);
@@ -505,9 +506,9 @@ public sealed class SourceCodeDocument : Form
             bool needsBuild = await _tasks.Enqueue($"Check {LanguageName} executable freshness", async context =>
             {
                 BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
-                KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, name, context.CancellationToken).ConfigureAwait(false);
+                KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, name, _extension, context.CancellationToken).ConfigureAwait(false);
                 bool useWsl = project.TargetPlatform == "Linux";
-                string directory = _workspace.GetProjectDirectory(settings, name);
+                string directory = _workspace.GetProjectDirectory(settings, name, _extension);
                 string executable = Path.Combine(directory, "bin", project.TargetPlatform, name + (useWsl ? "" : ".exe"));
                 if (!File.Exists(executable))
                 {
@@ -546,11 +547,11 @@ public sealed class SourceCodeDocument : Form
             main.OpenCompiledProgramTerminal($"{LanguageName}: {name}", $"Run compiled {LanguageName} project", async cancellationToken =>
             {
                 BasicCompilerSettings settings = await _settings.LoadAsync(cancellationToken).ConfigureAwait(false);
-                KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, name, cancellationToken).ConfigureAwait(false);
+                KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, name, _extension, cancellationToken).ConfigureAwait(false);
                 bool useWsl = project.TargetPlatform == "Linux";
                 if (useWsl && string.IsNullOrWhiteSpace(settings.WslDistribution))
                     throw new InvalidOperationException("This project targets Linux, but no WSL distribution is selected. Choose one in Compiler & Language Settings.");
-                string directory = _workspace.GetProjectDirectory(settings, name);
+                string directory = _workspace.GetProjectDirectory(settings, name, _extension);
                 string executable = Path.Combine(directory, "bin", project.TargetPlatform, name + (useWsl ? "" : ".exe"));
                 if (!File.Exists(executable))
                 {
@@ -639,7 +640,7 @@ public sealed class SourceCodeDocument : Form
             await _tasks.Enqueue("Save project setup", async context =>
             {
                 BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
-                await _workspace.SaveConfigurationAsync(settings, projectName, configuration, context.CancellationToken).ConfigureAwait(false);
+                await _workspace.SaveConfigurationAsync(settings, projectName, _extension, configuration, context.CancellationToken).ConfigureAwait(false);
                 return true;
             }, _lifetime.Token);
             SetStatus("Project setup saved.");
@@ -726,7 +727,7 @@ public sealed class SourceCodeDocument : Form
             {
                 context.AddMessage("System", $"Translating {_languageCore.Name} source and composing its available runtime bindings.");
                 BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
-                KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, projectName, context.CancellationToken).ConfigureAwait(false);
+                KatjeCompilerProjectConfiguration project = await _workspace.LoadConfigurationAsync(settings, projectName, _extension, context.CancellationToken).ConfigureAwait(false);
                 string translated = CompilerCore.TranslateToC(_extension, source);
                 RuntimeCoreBuildPlan runtimePlan = CompilerCore.CreateRuntimeBuildPlan(project, _extension);
                 return CodeFormattingService.Format(CompilerCore.ComposeCSource(translated, runtimePlan, project), ".c");

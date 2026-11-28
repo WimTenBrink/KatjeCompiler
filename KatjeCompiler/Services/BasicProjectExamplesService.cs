@@ -93,9 +93,22 @@ public sealed class BasicProjectExamplesService(string settingsDirectory)
                 string requirements = runtime.Definition.RequiresSqliteAmalgamation
                     ? " Configure the SQLite amalgamation path before building."
                     : runtime.Definition.RequiresGraphics || runtime.Definition.RequiresSdl2 ? " Requires SDL2 development files to build." : string.Empty;
+                IReadOnlyDictionary<string, string> featureDescriptions = RuntimeCoreManualBuilder.GetFeatureDescriptions(runtime, languageId);
+                string[] demonstratedFeatures = runtime.LanguageBindings[languageId]().Members
+                    .Where(member => Regex.IsMatch(source, $@"(?<![\p{{L}}\p{{N}}_]){Regex.Escape(member.Name)}(?![\p{{L}}\p{{N}}_])",
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    .Select(member => featureDescriptions[member.Name])
+                    .Where(description => !string.IsNullOrWhiteSpace(description))
+                    .Select(description => description.Trim().TrimEnd('.'))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Take(3)
+                    .ToArray();
+                string description = demonstratedFeatures.Length > 0
+                    ? $"Try this {runtime.Definition.Name} example in {language.Name}: {string.Join("; ", demonstratedFeatures)}.{requirements}"
+                    : $"Try this {runtime.Definition.Name} example in {language.Name}: {runtime.Definition.Description.TrimEnd('.')}.{requirements}";
                 allExamples.Add(new LanguageCodeExample(language.Id, language.Name, extension,
-                    $"{runtime.Definition.Name} runtime", $"Demonstrates {runtime.Definition.Name} in {language.Name}.{requirements}",
-                    [runtime.Definition.Id], source) { RuntimeCoreId = runtime.Definition.Id });
+                    $"{runtime.Definition.Name} example", description, [runtime.Definition.Id], source)
+                    { RuntimeCoreId = runtime.Definition.Id });
             }
         return allExamples;
     }
