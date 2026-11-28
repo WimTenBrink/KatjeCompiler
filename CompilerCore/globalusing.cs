@@ -28,6 +28,7 @@ global using RuntimeCore.Csv;
 global using RuntimeCore.DateTime;
 global using RuntimeCore.File;
 global using RuntimeCore.Graphics;
+global using RuntimeCore.Audio;
 global using RuntimeCore.Chart;
 global using RuntimeCore.Json;
 global using RuntimeCore.Math;

@@ -40,18 +40,18 @@ Graphics uses an 8-bit indexed framebuffer and a 256-entry palette. Runtime modu
 
 KatjeCompiler Studio itself is a Windows WinForms application; the generated C and `BasicCore` are portable. Cross-compiling from Windows to Linux still requires the Linux target sysroot and linker as described below.
 
-A Visual Studio C compiler (`cl.exe`) is installed on the development machine; KatjeCompiler can discover it and initialize the Visual Studio x64 compiler environment automatically. The Visual Studio C++ build tools workload must be installed. `cl.exe` produces Windows binaries only and currently supports non-graphics programs in KatjeCompiler.
+A Visual Studio C compiler (`cl.exe`) is installed on the development machine; KatjeCompiler can discover it and initialize the Visual Studio x64 compiler environment automatically. The Visual Studio C++ build tools workload must be installed. `cl.exe` produces Windows binaries only and currently supports programs that do not use SDL2 in KatjeCompiler.
 
 ### Cross-compilation
 
-LLVM Clang supports many target architectures, but there is no single compiler download that includes every operating system's SDK and runtime. In **Compiler & Language Settings**, enter a target triple (for example, `x86_64-unknown-linux-gnu`) and the matching sysroot. The target also needs its linker/binutils, C runtime and system libraries; graphics targets additionally need SDL2 headers and libraries built for that target. The output executable suffix follows the target. An executable must be run on a compatible target OS/architecture. Apple's targets require Apple SDKs and are not provided by the Windows LLVM installer.
+LLVM Clang supports many target architectures, but there is no single compiler download that includes every operating system's SDK and runtime. In **Compiler & Language Settings**, enter a target triple (for example, `x86_64-unknown-linux-gnu`) and the matching sysroot. The target also needs its linker/binutils, C runtime and system libraries; SDL2 graphics or audio targets additionally need SDL2 headers and libraries built for that target. The output executable suffix follows the target. An executable must be run on a compatible target OS/architecture. Apple's targets require Apple SDKs and are not provided by the Windows LLVM installer.
 
-Graphics programs require an SDL2 development SDK for the selected target; LLVM does not bundle SDL2. KatjeCompiler auto-detects the Windows SDK in `Libraries` when available. Otherwise, set the SDL2 include directory (the parent containing `SDL2\\SDL.h`) and library directory in **Compiler & Language Settings**, or set `SDL2_INCLUDE_DIR` and `SDL2_LIB_DIR` in the environment. The compiler passes these paths to Clang when generated C uses GraphicsCore. Linux and cross-compiled targets need an SDL2 SDK built for that target.
+Graphics and AudioCore programs require an SDL2 development SDK for the selected target; LLVM does not bundle SDL2. KatjeCompiler auto-detects the Windows SDK in `Libraries` when available. Otherwise, set the SDL2 include directory (the parent containing `SDL2\\SDL.h`) and library directory in **Compiler & Language Settings**, or set `SDL2_INCLUDE_DIR` and `SDL2_LIB_DIR` in the environment. The compiler passes these paths to Clang when generated C uses SDL2. Linux and cross-compiled targets need an SDL2 SDK built for that target; audio playback also requires an audio device at run time.
 
 ### Build and run Linux programs with WSL
 
 1. Install WSL and one or more Linux distributions. In Windows, check installed distributions with `wsl --list --quiet`.
-2. In the distribution you want to use, install Clang and the required development libraries. For Ubuntu, run `sudo apt update` and `sudo apt install clang`; for graphics programs also install SDL2 (`sudo apt install libsdl2-dev`). Linux graphics builds dynamically link SDL2, so the selected WSL distribution must also retain its SDL2 runtime package (installed as a dependency of `libsdl2-dev`).
+2. In the distribution you want to use, install Clang and the required development libraries. For Ubuntu, run `sudo apt update` and `sudo apt install clang`; for graphics or audio programs also install SDL2 (`sudo apt install libsdl2-dev`). Linux SDL2 builds dynamically link SDL2, so the selected WSL distribution must also retain its SDL2 runtime package (installed as a dependency of `libsdl2-dev`).
 3. Open **Tools > Compiler & Language Settings > Project & WSL**, choose the default platform for new projects, refresh the distribution list, select the distribution, and save settings. The compiler command defaults to `clang`; change it if your Linux compiler has another name or path.
 4. Create/open a named project, set its **Target** to **Linux**, and press **F7**. The generated C and object are compiled through WSL into `bin\\Linux`. Choose **Run compiled** to run it in the selected distribution.
 
@@ -65,28 +65,24 @@ Choose **Tools > Git Commit** or the **Git Commit** toolbar button. Browse to a 
 
 Every source language has an independent Core project implementing `ILanguageCore`. The extension registry lets the project creator, source picker, editor, language references, and compiler resolve the same implementation. For languages that translate, the Core separates lexing, parsing, syntax-tree definitions, and C code generation so syntax errors can be reported before a native compiler is invoked. C is a pass-through; BASIC also includes an interpreter and its runtime-specific functionality, which is why `BasicCore` has additional subsystems.
 
-Additional Runtime Core implementations could add more capabilities to all suitable language frontends. Candidate modules and representative C dependencies include:
+Runtime modules already implemented include bounded regular-expression search, UTF-8 validation and string helpers, network sockets, threading, graphics, and AudioCore. AudioCore plays basic tones and MIDI format 0/1 files and generates bounded MIDI format-0 files using SDL2 audio. Other practical Runtime Core candidates for this small C-generating compiler include:
 
 | Candidate Runtime Core | Purpose | Additional C library or platform API |
 |---|---|---|
-| Regular Expression | Search, replace, captures, and bounded matching | PCRE2, or POSIX `regcomp`/`regexec` where available |
-| Collections | Bounded arrays, vectors, queues, sets, lists, and maps | C standard library; optional custom allocators |
-| String | Strict UTF-8 validation; Unicode case conversion and normalization remain planned | No dependency for validation; ICU or utf8proc for Unicode transforms |
-| Compression | Deflate/gzip/zlib/ZIP and optional archive extraction | zlib and, if ZIP/TAR support is included, libarchive |
-| Image | PNG/JPEG decoding and encoding | libpng, libjpeg-turbo, or stb single-header libraries |
-| Audio | Audio loading, mixing, playback, and capture | SDL_mixer, SDL_audio, or libsndfile |
-| XML | Parsing and serializing XML documents | libxml2 or expat |
-| Network | HTTP(S), DNS, sockets, and transfer support | libcurl for HTTP plus a TLS library such as OpenSSL or wolfSSL |
-| TLS | Certificate, encryption, signing, and secure transport primitives | OpenSSL, LibreSSL, BoringSSL, or wolfSSL |
-| Process | Launch, wait, redirect, environment, and exit-code support | POSIX `fork`/`exec`/`waitpid` or Windows process APIs |
-| Threading | Worker queues, mutexes, atomics, and synchronization | POSIX pthreads or Windows threading APIs; C11 atomics/mutexes |
-| UUID | Generate and parse identifier values | libuuid or platform APIs |
+| Collections | Bounded arrays, vectors, queues, sets, lists, and maps | C standard library; optional small internal containers |
+| Compression | ZIP/DEFLATE handling for project assets and data files | zlib; optionally libarchive for broader archive formats |
+| Image | Load PNG/JPEG assets and encode common image formats | stb_image/stb_image_write, libpng, or libjpeg-turbo; GraphicsCore currently reads BMP and writes indexed PNG only |
+| XML | Parse and serialize XML configuration/interchange files | expat or libxml2 with external entities disabled and document limits |
+| Process | Launch helper tools and capture output/exit status | POSIX or Windows process APIs; define quoting, cancellation, and cleanup |
+| UUID | Generate, parse, and format record/file identifiers | Platform APIs or a small RFC 9562 implementation |
+| Configuration | Read/write simple INI-style application settings | C standard library; specify duplicate-key, escaping, and size-limit behavior |
+| HTTP | Add HTTP(S) requests above the existing TCP/UDP socket API | libcurl with TLS verification, timeouts, and response-size limits |
 
-Candidate dependencies should remain optional and report a clear install/setup error when selected. Runtime APIs should have explicit cancellation, buffer ownership, target-OS, and Unicode behavior before a Core is enabled.
+Keep dependencies optional and report clear setup errors when needed. Prefer bounded interfaces, explicit ownership and error reporting, portable Windows/Linux behavior, and single-purpose functions that fit generated console and optional SDL graphics programs.
 
 Additional language cores that could be useful, despite being less common or deliberately esoteric, include Scheme or Racket (functional/lisp), Logo (turtle education), Smalltalk (object-oriented), Oberon and Component Pascal (systems and teaching), Modula-3 (modular systems), Simula (prototype of object-oriented languages), Ada (strong static typing), Eiffel (design by contract), OCaml and F# (functional type systems), Haskell (pure functional), Erlang (concurrency), Elixir (BEAM programs), D and Nim (systems languages), Crystal (Ruby-style compiled programs), V (small systems language), Seed7 (extensible syntax), Red/Rebol (data and DSLs), Euphoria (portable scripting), J and APL (array languages), K (compact array language), Icon and SNOBOL4 (string processing), Forth variants such as Chuck or Joy (stack-based alternatives), Prolog (logic programming), BETA (pattern-based object orientation), Genie (C/GObject convenience), and Befunge or brainfuck (educational/esoteric stacks). Each future Core should ship one bounded dialect, a Markdown manual, syntax support, examples, and a C or C11 translation strategy.
 
-Fortran 77, ALGOL 60, Forth, B, BCPL, AWK, Lisp, COBOL, extended SQL, PL/M, Modula-2, RATFOR, procedural JavaScript, Lua, Rexx, and Tcl support documented, bounded single-source dialects rather than full compatibility. Consult **Help > Language References** for each exact grammar and limitations. The language API and source projects are included in the solution and referenced by KatjeCompiler Studio. The selectable runtime modules include command-line arguments (`rb_args_count`, `rb_args_get`), JSON input/output and scalar access (`rb_json_*`), epoch/ISO-8601 date-time functions (`rb_datetime_*`), Base64/hex/SHA-1/SHA-256/CRC32 utilities (`rb_crypto_*`), checked integer and floating-point conversion, boolean and string helpers, bounded regular-expression search, seedable PCG32 random values, and the existing math, console, graphics, SQLite, CSV, and file APIs. C-only APIs are disabled for other project languages. See each linked Core manual for buffer contracts and limitations.
+Fortran 77, ALGOL 60, Forth, B, BCPL, AWK, Lisp, COBOL, extended SQL, PL/M, Modula-2, RATFOR, procedural JavaScript, Lua, Rexx, and Tcl support documented, bounded single-source dialects rather than full compatibility. Consult **Help > Language References** for each exact grammar and limitations. The language API and source projects are included in the solution and referenced by KatjeCompiler Studio. The selectable runtime modules include command-line arguments (`rb_args_count`, `rb_args_get`), JSON input/output and scalar access (`rb_json_*`), epoch/ISO-8601 date-time functions (`rb_datetime_*`), Base64/hex/SHA-1/SHA-256/CRC32 utilities (`rb_crypto_*`), checked integer and floating-point conversion, boolean and string helpers, bounded regular-expression search, seedable PCG32 random values, SDL2 tone and MIDI playback/file generation, and the existing math, console, graphics, SQLite, CSV, and file APIs. C-only APIs are disabled for other project languages. See each linked Core manual for buffer contracts and limitations.
 
 ## Project examples, transpilation, and file refresh
 

@@ -51,7 +51,7 @@ public sealed class ClangCompilerDriver
         if (UsesMsvc && (TargetTriple is not null || _sysroot is not null))
             throw new NotSupportedException("Visual Studio's C compiler cannot use Clang target-triple or sysroot settings. Select Clang for cross-compilation.");
         if (UsesMsvc && usesGraphics)
-            throw new NotSupportedException("The Visual Studio C compiler does not support KatjeCompiler's generated SDL2 graphics code. Install Clang and SDL2 for graphics builds.");
+            throw new NotSupportedException("The Visual Studio C compiler does not support KatjeCompiler's generated SDL2 code. Install Clang and SDL2 for graphics or audio builds.");
 
         if (UsesMsvc)
         {
@@ -152,11 +152,11 @@ public sealed class ClangCompilerDriver
     {
         string? libraryDirectory = _sdlLibraryDirectory ?? Environment.GetEnvironmentVariable("SDL2_LIB_DIR");
         if (string.IsNullOrWhiteSpace(libraryDirectory))
-            throw new InvalidOperationException("SDL2 graphics linked, but its library directory is not configured, so SDL2.dll cannot be staged beside the executable.");
+            throw new InvalidOperationException("SDL2 is linked, but its library directory is not configured, so SDL2.dll cannot be staged beside the executable.");
 
         string runtimePath = Path.Combine(libraryDirectory, "SDL2.dll");
         if (!File.Exists(runtimePath))
-            throw new FileNotFoundException("SDL2 graphics linked, but SDL2.dll was not found in the configured library directory.", runtimePath);
+            throw new FileNotFoundException("SDL2 is linked, but SDL2.dll was not found in the configured library directory.", runtimePath);
 
         string destination = Path.Combine(Path.GetDirectoryName(executablePath)!, "SDL2.dll");
         if (!string.Equals(Path.GetFullPath(runtimePath), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase))

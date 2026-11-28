@@ -160,6 +160,7 @@ public sealed class MdiMainForm : Form
         coreManuals.DropDownItems.Add(CreateMenu("MathCore", (_, _) => OpenCoreManual("Core\\MathCore\\Manual.md", "MathCore")));
         coreManuals.DropDownItems.Add(CreateMenu("ConsoleCore", (_, _) => OpenCoreManual("Core\\ConsoleCore\\Manual.md", "ConsoleCore")));
         coreManuals.DropDownItems.Add(CreateMenu("GraphicsCore", (_, _) => OpenCoreManual("Core\\GraphicsCore\\Manual.md", "GraphicsCore")));
+        coreManuals.DropDownItems.Add(CreateMenu("AudioCore", (_, _) => OpenCoreManual("Core\\Runtime\\AudioCore\\Manual.md", "AudioCore")));
         coreManuals.DropDownItems.Add(CreateMenu("ChartCore", (_, _) => OpenCoreManual("Core\\ChartCore\\Manual.md", "ChartCore")));
         coreManuals.DropDownItems.Add(CreateMenu("EventCore", (_, _) => OpenCoreManual("Core\\Runtime\\EventCore\\Manual.md", "EventCore")));
         coreManuals.DropDownItems.Add(CreateMenu("KeyboardCore", (_, _) => OpenCoreManual("Core\\Runtime\\KeyboardCore\\Manual.md", "KeyboardCore")));

@@ -13,6 +13,7 @@ This guide shows the native syntax currently mapped by each language frontend to
 | DateTimeCore | BASIC, C, Pascal, PL/M (current-time only), Modula-2, RATFOR |
 | FileCore | C API; SQL STREAM may read a named input file |
 | GraphicsCore | BASIC, C, and Pascal native bindings; BASIC's existing drawing statements use its compatibility framebuffer |
+| AudioCore | C and Pascal; SDL2 tone playback, MIDI format-0/1 playback, and format-0 MIDI generation |
 | ChartCore | BASIC, C, and Pascal |
 | EventCore | BASIC numbered `GOSUB` handlers, C callbacks, and Pascal parameterless procedures |
 | KeyboardCore | BASIC, C, and Pascal |
@@ -293,6 +294,33 @@ if (rb_graphics_init()) {
 ```
 
 BASIC's existing drawing statements retain their compatibility framebuffer; `GRAPHICSORIGIN(x,y)` updates both it and GraphicsCore.
+
+## AudioCore
+
+AudioCore is available to C and Pascal and requires SDL2 development files at build time plus an audio device at run time. It plays synchronous sine-wave tones and MIDI format 0/1 notes; its built-in synthesizer ignores instrument programs and effects. Generated MIDI format-0 files support up to 256 notes and are written only when saved.
+
+```c
+if (!rb_audio_beep(880, 150, 100)) return 1;
+if (!rb_audio_midi_begin("effect.mid", 120)) return 2;
+if (!rb_audio_midi_note(0, 72, 110, 0, 180) ||
+    !rb_audio_midi_note(0, 76, 110, 180, 180)) {
+    rb_audio_midi_cancel();
+    return 3;
+}
+if (!rb_audio_midi_save()) return 4;
+if (!rb_audio_play_midi("effect.mid")) return 5;
+return rb_audio_close() ? 0 : 6;
+```
+
+```pascal
+if not AudioBeep(880, 150, 100) then Halt(1);
+if AudioMidiBegin('effect.mid', 120) then begin
+  AudioMidiNote(0, 72, 110, 0, 180);
+  AudioMidiNote(0, 76, 110, 180, 180);
+  if AudioMidiSave() then AudioPlayMidi('effect.mid');
+end;
+AudioClose();
+```
 
 ## ChartCore
 

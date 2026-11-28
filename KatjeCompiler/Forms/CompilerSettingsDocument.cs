@@ -34,11 +34,11 @@ public sealed class CompilerSettingsDocument : Form
             ("Compiler executable", _compilerPath),
             ("Target triple (optional)", _targetTriple),
             ("Target sysroot (optional)", _sysroot)
-        ], "Leave the executable blank to discover Clang on PATH or in a standard LLVM install, including C:\\Program Files\\LLVM\\bin\\clang.exe. Windows linking uses the installed Visual Studio C++ toolchain and Windows SDK. If Clang is unavailable, KatjeCompiler can use the Visual Studio C compiler for Windows-native, non-graphics programs. Specify a target triple and its matching sysroot to cross-compile with Clang."));
-        pages.TabPages.Add(CreatePage("Graphics libraries", [
+        ], "Leave the executable blank to discover Clang on PATH or in a standard LLVM install, including C:\\Program Files\\LLVM\\bin\\clang.exe. Windows linking uses the installed Visual Studio C++ toolchain and Windows SDK. If Clang is unavailable, KatjeCompiler can use the Visual Studio C compiler for Windows-native, non-SDL2 programs. Specify a target triple and its matching sysroot to cross-compile with Clang."));
+        pages.TabPages.Add(CreatePage("SDL2 libraries", [
             ("SDL2 include directory", _sdlInclude),
             ("SDL2 library directory", _sdlLibrary)
-        ], "The LLVM installation does not include SDL2. KatjeCompiler detects a Windows SDL2 SDK under Libraries when available; otherwise, these directories must point to an SDK built for the selected target. The include directory must contain SDL2\\SDL.h and the library directory must contain the SDL2 link library. Blank values use SDL2_INCLUDE_DIR and SDL2_LIB_DIR environment variables. Windows graphics builds copy SDL2.dll beside the executable."));
+        ], "The LLVM installation does not include SDL2. KatjeCompiler detects a Windows SDL2 SDK under Libraries when available; otherwise, these directories must point to an SDK built for the selected target. The include directory must contain SDL2\\SDL.h and the library directory must contain the SDL2 link library. Blank values use SDL2_INCLUDE_DIR and SDL2_LIB_DIR environment variables. Windows SDL2 programs (graphics or audio) copy SDL2.dll beside the executable."));
         pages.TabPages.Add(CreateProjectPage());
         pages.TabPages.Add(CreateAboutPage());
 
@@ -107,7 +107,7 @@ public sealed class CompilerSettingsDocument : Form
         {
             Dock = DockStyle.Fill,
             Padding = new Padding(20),
-            Text = "Clang can generate code for many architectures and operating systems, but a compiler alone is not a complete cross-platform SDK. Install the target's headers, linker, C runtime, system libraries, and (for graphics) SDL2 libraries; then configure the target triple and sysroot above. Generated programs run on the operating system and CPU they were built for. WSL builds use the selected Linux distribution and its installed toolchain."
+            Text = "Clang can generate code for many architectures and operating systems, but a compiler alone is not a complete cross-platform SDK. Install the target's headers, linker, C runtime, system libraries, and (for SDL2 graphics or audio) SDL2 libraries; then configure the target triple and sysroot above. Generated programs run on the operating system and CPU they were built for. WSL builds use the selected Linux distribution and its installed toolchain."
         });
         return page;
     }

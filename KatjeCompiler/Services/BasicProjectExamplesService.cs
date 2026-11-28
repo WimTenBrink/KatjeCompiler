@@ -82,7 +82,7 @@ public sealed class BasicProjectExamplesService(string settingsDirectory)
                 }
                 string requirements = runtime.Definition.RequiresSqliteAmalgamation
                     ? " Configure the SQLite amalgamation path before building."
-                    : runtime.Definition.RequiresGraphics ? " Requires SDL2 development files to build." : string.Empty;
+                    : runtime.Definition.RequiresGraphics || runtime.Definition.RequiresSdl2 ? " Requires SDL2 development files to build." : string.Empty;
                 allExamples.Add(new LanguageCodeExample(language.Id, language.Name, extension,
                     $"{runtime.Definition.Name} runtime", $"Demonstrates {runtime.Definition.Name} in {language.Name}.{requirements}",
                     [runtime.Definition.Id], source) { RuntimeCoreId = runtime.Definition.Id });

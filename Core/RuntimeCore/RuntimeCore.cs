@@ -112,7 +112,8 @@ public sealed record RuntimeCoreDefinition(
     bool RequiresGraphics = false,
     bool RequiresSqliteAmalgamation = false,
     IReadOnlyList<string>? SupportedLanguageIds = null,
-    IReadOnlyDictionary<string, IReadOnlyList<string>>? ApiFunctionsByLanguage = null)
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? ApiFunctionsByLanguage = null,
+    bool RequiresSdl2 = false)
 {
     public IReadOnlyDictionary<string, RuntimeLanguageBinding> LanguageBindings { get; init; } =
         new Dictionary<string, RuntimeLanguageBinding>(StringComparer.OrdinalIgnoreCase);

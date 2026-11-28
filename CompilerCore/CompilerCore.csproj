@@ -34,6 +34,7 @@
     <ProjectReference Include="..\Core\DateTimeCore\DateTimeCore.csproj" />
     <ProjectReference Include="..\Core\FileCore\FileCore.csproj" />
     <ProjectReference Include="..\Core\GraphicsCore\GraphicsCore.csproj" />
+    <ProjectReference Include="..\Core\Runtime\AudioCore\AudioCore.csproj" />
     <ProjectReference Include="..\Core\ChartCore\ChartCore.csproj" />
     <ProjectReference Include="..\Core\JsonCore\JsonCore.csproj" />
     <ProjectReference Include="..\Core\MathCore\MathCore.csproj" />

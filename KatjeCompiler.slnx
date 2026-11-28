@@ -51,6 +51,7 @@
     <Project Path="Core/GraphicsCore/GraphicsCore.csproj" />
     <Project Path="Core/JsonCore/JsonCore.csproj" />
     <Project Path="Core/MathCore/MathCore.csproj" />
+    <Project Path="Core/Runtime/AudioCore/AudioCore.csproj" />
     <Project Path="Core/Runtime/BooleansCore/BooleansCore.csproj" />
     <Project Path="Core/Runtime/FloatingPointCore/FloatingPointCore.csproj" />
     <Project Path="Core/Runtime/HandleCore/HandleCore.csproj" />

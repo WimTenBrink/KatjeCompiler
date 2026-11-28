@@ -7,6 +7,7 @@ Core libraries are runtime code generators, separate from language translators. 
 | `MathCore` | Trigonometry, square root, powers, logs, rounding, min/max, hypot, angle conversion | C math library |
 | `ConsoleCore` | Text/number output, newline, token/line and numeric input | C standard library |
 | `GraphicsCore` | Fixed-size screen, bottom-left coordinates, palette, origin, pixels, lines, BMP, and 8-bit PNG | SDL2 |
+| `AudioCore` | Tone beeps, synchronous MIDI format-0/1 playback, and MIDI format-0 file generation | SDL2 audio; built-in sine synthesizer |
 | `ChartCore` | Line, bar, and column charts with axes, ticks, legends, and PNG export | GraphicsCore at generated-C symbol level; no project dependency |
 | `EventCore` | SDL system, window, keyboard, and mouse events with polling, waiting, and callbacks | GraphicsCore at generated-C symbol level; SDL2; no project dependency |
 | `KeyboardCore` | Key state, indefinite key wait, and text input | EventCore at generated-C symbol level; SDL2; no project dependency |
@@ -35,18 +36,16 @@ Runtime-specific language bindings record native member names, signatures, gener
 
 ## Future runtime-core candidates
 
-| Candidate | Additional C dependency | Required design boundaries |
+| Candidate | Additional C dependency | Why it fits and design boundaries |
 |---|---|---|
-| `RegexCore` | PCRE2 or POSIX `regex.h` | UTF-8 policy, captures, matching limits, replacement behavior, and target availability |
-| `CollectionsCore` | C standard library or internal containers | Bounded capacity, ownership, key/value lifetime, iteration, and failure behavior |
-| `StringCore` | ICU or utf8proc | Unicode normalization and case conversion (strict UTF-8 validation and bounded string operations are implemented) |
-| `CompressionCore` | zlib and optionally libarchive | Format support, limits, decompression bombs, and error reporting |
-| `ImageCore` | libpng, libjpeg-turbo, or stb libraries | Decoding/encoding formats, pixel ownership, bounds, and memory limits |
-| `AudioCore` | SDL_mixer, SDL audio, or libsndfile | Device availability, formats, channel limits, cancellation, and playback ownership |
-| `XmlCore` | libxml2 or expat | Secure parser settings, entity expansion limits, and namespace behavior |
-| `ProcessCore` | POSIX or Windows process APIs | Launch, stdin/stdout redirection, environment, exit status, and cancellation |
-| `ThreadingCore` | pthreads, Windows APIs, or C11 primitives | Thread ownership, joins, atomics, mutexes, cancellation, and queue bounds |
-| `UuidCore` | libuuid or platform APIs | UUID versions, secure randomness, parsing, and formatting |
+| `CollectionsCore` | C standard library or small internal containers | Useful across console and graphics programs; define bounded capacity, ownership, key/value lifetime, iteration, and failure behavior. |
+| `CompressionCore` | zlib; optionally libarchive for ZIP | Practical for project assets and data files; start with bounded ZIP/DEFLATE operations and guard against oversized output and archive traversal. |
+| `ImageCore` | stb_image/stb_image_write, or libpng and libjpeg-turbo | Enable PNG/JPEG loading and saving for graphics projects; define pixel ownership, supported formats, bounds, and memory limits. GraphicsCore currently only reads BMP and writes indexed PNG. |
+| `XmlCore` | expat or libxml2 | Useful for configuration and interchange formats; disable external entities and bound document size, nesting, and expansion. |
+| `ProcessCore` | POSIX or Windows process APIs | Run helper tools and capture output; define argument quoting, environment, exit status, cancellation, and resource cleanup. |
+| `UuidCore` | platform APIs or a small RFC 9562 implementation | Provide identifiers for files and records; distinguish random UUID generation from cryptographic guarantees and validate parsing/formatting. |
+| `ConfigurationCore` | C standard library | A small INI reader/writer suits desktop/console settings without introducing a large dependency; define duplicate keys, escaping, and size limits. |
+| `HttpCore` | libcurl | Extend the existing TCP/UDP NetworkCore with ordinary HTTP(S) requests; keep TLS verification enabled and bound response sizes/timeouts. |
 
 Keep these modules separate from language translators so every supported language can share the same semantics. Dependencies should remain optional and have explicit Windows/Linux setup and failure behavior.
 
