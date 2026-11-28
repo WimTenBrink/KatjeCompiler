@@ -26,6 +26,7 @@
     <Project Path="BcplCore/BcplCore.csproj" />
     <Project Path="CCore/CCore.csproj" />
     <Project Path="CobolCore/CobolCore.csproj" />
+    <Project Path="ExtendedLanguageCores/ExtendedLanguageCores.csproj" />
     <Project Path="ForthCore/ForthCore.csproj" />
     <Project Path="Fortran77Core/Fortran77Core.csproj" />
     <Project Path="JavaScriptCore/JavaScriptCore.csproj" />

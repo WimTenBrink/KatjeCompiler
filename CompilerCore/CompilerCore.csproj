@@ -11,6 +11,7 @@
     <ProjectReference Include="..\BasicCore\BasicCore.csproj" />
     <ProjectReference Include="..\CCore\CCore.csproj" />
     <ProjectReference Include="..\PascalCore\PascalCore.csproj" />
+    <ProjectReference Include="..\ExtendedLanguageCores\ExtendedLanguageCores.csproj" />
     <ProjectReference Include="..\Fortran77Core\Fortran77Core.csproj" />
     <ProjectReference Include="..\Algol60Core\Algol60Core.csproj" />
     <ProjectReference Include="..\ForthCore\ForthCore.csproj" />

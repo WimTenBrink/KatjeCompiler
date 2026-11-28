@@ -36,7 +36,8 @@ internal static class BrowserFileSystem
     private static readonly HashSet<string> ArchiveExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".zip", ".7z", ".rar", ".tar", ".gz", ".bz2" };
     private static readonly HashSet<string> CodeExtensions = new(StringComparer.OrdinalIgnoreCase)
-        { ".cs", ".js", ".ts", ".py", ".java", ".go", ".rs", ".cpp", ".h", ".ps1", ".sh", ".css", ".html", ".htm", ".sql", ".ini", ".yaml", ".yml", ".toml" };
+        { ".cs", ".js", ".ts", ".py", ".java", ".go", ".rs", ".cpp", ".h", ".ps1", ".sh", ".css", ".html", ".htm", ".sql", ".ini", ".yaml", ".yml", ".toml",
+            ".scm", ".st", ".ob", ".m3", ".sim", ".adb", ".e", ".ml", ".hs", ".erl", ".ex", ".d", ".nim", ".cr", ".rb", ".ijs", ".apl", ".k", ".pl", ".gs", ".bf", ".brainfuck" };
     private static readonly HashSet<string> ModelExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".3ds", ".3mf", ".ac", ".ase", ".b3d", ".blend", ".cob", ".dae", ".dxf", ".fbx", ".glb", ".gltf", ".ifc", ".irrmesh", ".lwo", ".lws", ".md2", ".md3", ".md5mesh", ".ms3d", ".obj", ".off", ".ply", ".stl", ".wrl", ".x", ".x3d" };
 

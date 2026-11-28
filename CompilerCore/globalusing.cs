@@ -4,6 +4,7 @@ global using LanguageCore;
 global using RuntimeCore;
 global using CCore;
 global using PascalCore;
+global using ExtendedLanguageCores;
 global using Fortran77Core;
 global using Algol60Core;
 global using ForthCore;

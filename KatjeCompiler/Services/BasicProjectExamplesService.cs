@@ -15,7 +15,7 @@ public sealed record LanguageCodeExample(
 
 public sealed class BasicProjectExamplesService(string settingsDirectory)
 {
-    private const int BuiltInCatalogVersion = 2;
+    private const int BuiltInCatalogVersion = 3;
     private readonly string _examplesPath = Path.Combine(settingsDirectory, "language-examples.json");
     private readonly string _catalogVersionPath = Path.Combine(settingsDirectory, "language-examples-version.json");
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -73,7 +73,17 @@ public sealed class BasicProjectExamplesService(string settingsDirectory)
                 ILanguageCore language = CompilerCore.Languages.Single(core => core.Id.Equals(languageId, StringComparison.OrdinalIgnoreCase));
                 string extension = language.SourceExtensions.First();
                 string source = runtime.GetExample(languageId);
-                string translated = CompilerCore.TranslateToC(extension, source);
+                string translated;
+                try
+                {
+                    translated = CompilerCore.TranslateToC(extension, source);
+                }
+                catch (Exception exception) when (exception is LanguageCore.LanguageSyntaxException ||
+                    exception.GetType().Name.EndsWith("SyntaxException", StringComparison.Ordinal))
+                {
+                    Log.Warning(exception, "Skipping invalid {RuntimeCore} example for language {LanguageId}", runtime.Definition.Id, languageId);
+                    continue;
+                }
                 if (!runtime.Definition.RequiresSqliteAmalgamation)
                 {
                     var configuration = new KatjeCompilerProjectConfiguration();
@@ -153,8 +163,42 @@ public sealed class BasicProjectExamplesService(string settingsDirectory)
         Example(".rat", "Formatted date", "Format the current UTC date using RATFOR's DateTimeCore API.", ["datetime", "console"], "double now;\nchar stamp[32];\nnow = DATETIME_NOW();\nif (DATETIME_FORMAT(now, \"%Y-%m-%d\", stamp, sizeof stamp, 1)) {\n    rb_console_write_text(stamp);\n    rb_console_newline();\n}"),
         Example(".tcl", "Read a name", "Prompt for and read one line from standard input with Tcl's ConsoleCore bindings.", ["console"], "puts -nonewline \"Name: \"\ngets stdin name\nputs $name"),
         Example(".lua", "Functions and numeric loops", "Define a numeric function and print its results from a Lua numeric-for loop.", [], "local limit = 3\nfunction square(value)\n    return value * value\nend\nfor i = 1, limit do\n    print(square(i))\nend"),
-        Example(".rexx", "Variables and DO loop", "Use Rexx-style SAY, string variables, arithmetic, and a counted DO loop.", [], "say \"Squares:\"\ndo i = 1 to 3\n  square = i * i\n  say i square\nend\nexit 0")
+        Example(".rexx", "Variables and DO loop", "Use Rexx-style SAY, string variables, arithmetic, and a counted DO loop.", [], "say \"Squares:\"\ndo i = 1 to 3\n  square = i * i\n  say i square\nend\nexit 0"),
+        ..CreatePolyglotExamples()
     ];
+
+    private static LanguageCodeExample[] CreatePolyglotExamples()
+    {
+        HashSet<string> polyglotIds = [
+            "scheme", "smalltalk", "oberon", "modula-3", "simula", "ada", "eiffel", "ocaml", "haskell", "erlang", "elixir",
+            "d", "nim", "crystal", "ruby", "j", "apl", "k", "prolog", "genie", "befunge", "brainfuck"];
+        return CompilerCore.Languages.Where(core => polyglotIds.Contains(core.Id)).SelectMany(core =>
+        {
+            string manual = core.GetManualMarkdown();
+            string fence = $"```{core.Id}";
+            int fenceStart = manual.IndexOf(fence, StringComparison.Ordinal);
+            int sourceStart = fenceStart < 0 ? -1 : manual.IndexOf('\n', fenceStart + fence.Length);
+            int sourceEnd = sourceStart < 0 ? -1 : manual.IndexOf("\n```", sourceStart, StringComparison.Ordinal);
+            if (sourceStart < 0 || sourceEnd < 0)
+                throw new InvalidOperationException($"The {core.Name} manual does not contain its starter example.");
+            string source = manual[(sourceStart + 1)..sourceEnd].TrimEnd('\r');
+            var examples = new List<LanguageCodeExample>
+            {
+                Example(core.SourceExtensions.First(), "Hello World", $"Compile a starter console program in the bounded {core.Name} dialect.", [], source)
+            };
+            if (core.Id == "d")
+            {
+                int objectFence = manual.IndexOf(fence, sourceEnd + 4, StringComparison.Ordinal);
+                int objectStart = objectFence < 0 ? -1 : manual.IndexOf('\n', objectFence + fence.Length);
+                int objectEnd = objectStart < 0 ? -1 : manual.IndexOf("\n```", objectStart, StringComparison.Ordinal);
+                if (objectStart < 0 || objectEnd < 0)
+                    throw new InvalidOperationException("The D manual does not contain its class/interface example.");
+                string objectSource = manual[(objectStart + 1)..objectEnd].TrimEnd('\r');
+                examples.Add(Example(core.SourceExtensions.First(), "Classes and interfaces", "Construct a class and dispatch a method through an interface in the bounded D dialect.", [], objectSource));
+            }
+            return examples;
+        }).ToArray();
+    }
 
     private static LanguageCodeExample Example(string extension, string name, string description,
         IReadOnlyList<string> runtimeCoreIds, string source)

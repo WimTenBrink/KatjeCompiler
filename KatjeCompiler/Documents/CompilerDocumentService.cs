@@ -8,7 +8,9 @@ public static class CompilerDocumentService
     {
         ".cs", ".js", ".mjs", ".ts", ".jsx", ".tsx", ".py", ".java", ".go", ".rs", ".cpp", ".h", ".ps1", ".sh", ".css",
         ".sql", ".ini", ".yaml", ".yml", ".toml", ".f77", ".f", ".alg", ".4th", ".forth", ".b", ".bcpl", ".awk", ".lisp", ".lsp",
-        ".cob", ".cbl", ".plm", ".mod", ".rat", ".r", ".tcl", ".s", ".asm", ".ll", ".inc", ".def", ".map", ".lst", ".sym"
+        ".cob", ".cbl", ".plm", ".mod", ".rat", ".r", ".tcl", ".s", ".asm", ".ll", ".inc", ".def", ".map", ".lst", ".sym",
+        ".scm", ".st", ".ob", ".m3", ".sim", ".adb", ".e", ".ml", ".hs", ".erl", ".ex", ".d", ".nim", ".cr", ".rb",
+        ".ijs", ".apl", ".k", ".pl", ".gs", ".bf", ".brainfuck"
     };
 
     private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)

@@ -158,6 +158,12 @@ public sealed class EventRuntimeCore : IRuntimeCore
                     rb_event_mouse_y = rb_graphics_height() - 1 - event.button.y - rb_graphics_origin_y();
                     rb_event_mouse_buttons = (int)SDL_GetMouseState(NULL, NULL);
                 } else if (code == EVENT_MOUSE_WHEEL) rb_event_mouse_buttons = 0;
+                (void)rb_event_code;
+                (void)rb_event_key;
+                (void)rb_event_modifiers;
+                (void)rb_event_mouse_x;
+                (void)rb_event_mouse_y;
+                (void)rb_event_mouse_buttons;
                 return code;
             }
         }

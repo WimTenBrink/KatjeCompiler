@@ -12,6 +12,7 @@ public static class CompilerCore
             new CobolLanguageCore(), new PlmLanguageCore(), new Modula2LanguageCore(),
             new SqlLanguageCore(), new RatforLanguageCore(), new JavaScriptLanguageCore(),
             new LuaCore.LuaLanguageCore(), new RexxCore.RexxLanguageCore(), new TclLanguageCore());
+        LanguageCoreRegistry.Register(PolyglotLanguageCatalog.All.ToArray());
     }
 
     public static IReadOnlyCollection<ILanguageCore> Languages => LanguageCoreRegistry.AllCores;

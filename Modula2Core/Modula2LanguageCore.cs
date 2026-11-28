@@ -2,7 +2,7 @@ namespace Modula2Core;
 
 public sealed class Modula2LanguageCore : ILanguageCore
 {
-    private static readonly string[] Words = ["MODULE", "IMPORT", "CONST", "TYPE", "RECORD", "ARRAY", "OF", "VAR", "PROCEDURE", "BEGIN", "END", "IF", "THEN", "ELSIF", "ELSE", "CASE", "WHILE", "DO", "REPEAT", "UNTIL", "FOR", "TO", "BY", "LOOP", "EXIT", "TRUE", "FALSE", "InOut", "RealInOut", "MathLib0", "ARG_COUNT", "ReadString", "ARG", "DATETIME_NOW", "DATETIME_FORMAT_VALUE", "JSON_READ_FILE", "JSON_WRITE_FILE", "JSON_WRITE_STRING_FILE", "JSON_GET_STRING", "JSON_GET_NUMBER", "JSON_GET_BOOLEAN", "JSON_ENCODE_STRING", "CRYPTO_SHA1", "CRYPTO_SHA224", "CRYPTO_SHA256", "CRYPTO_BASE64_ENCODE", "CRYPTO_BASE64_DECODE", "CRYPTO_HEX_ENCODE", "CRYPTO_HEX_DECODE", "CRYPTO_CRC32", "INTEGER64", "CARDINAL64", "PARSE_INT64", "PARSE_UINT64", "FORMAT_INT64", "FORMAT_UINT64", "PARSE_REAL", "FORMAT_REAL", "PARSE_BOOLEAN", "BOOLEAN_TEXT", "STRING_LENGTH", "STRING_COPY", "STRING_CONCAT", "STRING_EQUALS", "STRING_UTF8_VALID", "REGEX_MATCH", "REGEX_SEARCH", "RANDOM_SEED", "RANDOM_UINT32", "RANDOM_RANGE", "RANDOM_REAL"];
+    private static readonly string[] Words = ["MODULE", "IMPORT", "CONST", "TYPE", "RECORD", "ARRAY", "OF", "VAR", "PROCEDURE", "BEGIN", "END", "IF", "THEN", "ELSIF", "ELSE", "CASE", "WHILE", "DO", "REPEAT", "UNTIL", "FOR", "TO", "BY", "LOOP", "EXIT", "TRUE", "FALSE", "InOut", "RealInOut", "MathLib0", "ARG_COUNT", "ReadString", "ARG", "DATETIME_NOW", "DATETIME_FORMAT_VALUE", "JSON_READ_FILE", "JSON_WRITE_FILE", "JSON_WRITE_STRING_FILE", "JSON_GET_STRING", "JSON_GET_NUMBER", "JSON_GET_BOOLEAN", "JSON_ENCODE_STRING", "CRYPTO_SHA1", "CRYPTO_SHA224", "CRYPTO_SHA256", "CRYPTO_BASE64_ENCODE", "CRYPTO_BASE64_DECODE", "CRYPTO_HEX_ENCODE", "CRYPTO_HEX_DECODE", "CRYPTO_CRC32", "INTEGER64", "CARDINAL64", "PARSE_INT64", "PARSE_UINT64", "FORMAT_INT64", "FORMAT_UINT64", "PARSE_REAL", "FORMAT_REAL", "PARSE_BOOLEAN", "BOOLEAN_TEXT", "STRING_LENGTH", "STRING_COPY", "STRING_CONCAT", "STRING_EQUALS", "STRING_UTF8_VALID", "REGEX_MATCH", "REGEX_SEARCH", "RANDOM_SEED", "RANDOM_UINT32", "RANDOM_RANGE", "RANDOM_REAL", "HANDLE_CREATE", "HANDLE_COUNT", "HANDLE_CLEAR", "HANDLE_DESTROY", "HANDLE_SET_II", "HANDLE_GET_II", "HANDLE_DELETE_INTEGER", "HANDLE_HAS_INTEGER", "HANDLE_INTEGER_INTEGER"];
 
 
     private static readonly SyntaxHighlightingRule[] Rules = [
@@ -430,6 +430,29 @@ internal sealed class ModulaParser
     {
         string intrinsic = name.Text.ToUpperInvariant();
         Expect("(");
+        if (IsHandleRuntimeIntrinsic(intrinsic))
+        {
+            (string helper, int arity) = intrinsic switch
+            {
+                "HANDLE_CREATE" => ("rb_handle_create", 1),
+                "HANDLE_COUNT" => ("rb_handle_count", 1),
+                "HANDLE_CLEAR" => ("rb_handle_clear", 1),
+                "HANDLE_DESTROY" => ("rb_handle_destroy", 1),
+                "HANDLE_SET_II" => ("rb_handle_set_ii", 3),
+                "HANDLE_GET_II" => ("rb_handle_get_ii", 2),
+                "HANDLE_DELETE_INTEGER" => ("rb_handle_delete_integer", 2),
+                _ => ("rb_handle_has_integer", 2)
+            };
+            var arguments = new string[arity];
+            for (int i = 0; i < arguments.Length; i++)
+            {
+                if (i > 0) Expect(",");
+                arguments[i] = ParseExpression();
+            }
+            Expect(")");
+            _runtimePrototypes.Add($"int {helper}({string.Join(",", Enumerable.Repeat("int", arity))});");
+            return $"{helper}({string.Join(",", arguments.Select(argument => $"(int)({argument})"))})";
+        }
         if (intrinsic == "DATETIME_FORMAT_VALUE")
         {
             string epoch = ParseExpression(); Expect(","); string format = ReadTextPointer(); Expect(","); string utc = ParseExpression(); Expect(")");
@@ -595,12 +618,16 @@ internal sealed class ModulaParser
     }
 
     private static bool IsRuntimeIntrinsic(string name) => name.Equals("DATETIME_FORMAT_VALUE", StringComparison.OrdinalIgnoreCase)
+        || IsHandleRuntimeIntrinsic(name)
         || name.StartsWith("JSON_", StringComparison.OrdinalIgnoreCase)
         || name.StartsWith("CRYPTO_", StringComparison.OrdinalIgnoreCase)
         || name.ToUpperInvariant() is "PARSE_INT64" or "PARSE_UINT64" or "FORMAT_INT64" or "FORMAT_UINT64"
             or "PARSE_REAL" or "FORMAT_REAL" or "PARSE_BOOLEAN" or "BOOLEAN_TEXT"
             or "STRING_LENGTH" or "STRING_COPY" or "STRING_CONCAT" or "STRING_EQUALS" or "STRING_UTF8_VALID" or "REGEX_MATCH" or "REGEX_SEARCH"
             or "RANDOM_SEED" or "RANDOM_UINT32" or "RANDOM_RANGE" or "RANDOM_REAL";
+
+    private static bool IsHandleRuntimeIntrinsic(string name) => name.ToUpperInvariant() is "HANDLE_CREATE" or "HANDLE_COUNT" or "HANDLE_CLEAR" or "HANDLE_DESTROY"
+        or "HANDLE_SET_II" or "HANDLE_GET_II" or "HANDLE_DELETE_INTEGER" or "HANDLE_HAS_INTEGER";
 
     private string ParseExpression(int minimumPrecedence = 0)
     {
@@ -611,7 +638,8 @@ internal sealed class ModulaParser
         else if (IsWord(token, "NOT") || token.Text is "+" or "-") left = (IsWord(token, "NOT") ? "!" : token.Text) + "(" + ParseExpression(7) + ")";
         else if (token.Kind == M2TokenKind.Identifier)
         {
-            if (IsRuntimeIntrinsic(token.Text)) left = ParseRuntimeIntrinsic(token);
+            if (token.Text.Equals("HANDLE_INTEGER_INTEGER", StringComparison.OrdinalIgnoreCase)) left = "4";
+            else if (IsRuntimeIntrinsic(token.Text)) left = ParseRuntimeIntrinsic(token);
             else if (token.Text.Equals("ARG_COUNT", StringComparison.OrdinalIgnoreCase))
             {
                 Expect("("); Expect(")"); _needsArgs = true; left = "rb_args_count()";

@@ -11,12 +11,12 @@ public sealed class HandleRuntimeCore : IRuntimeCore
     ];
 
     private static readonly string[] StringLanguages = [
-        "basic", "c", "pascal", "cobol", "modula-2-bounded", "ratfor-c11",
+        "basic", "c", "pascal", "cobol", "ratfor-c11",
         "awk-bounded", "tcl-procedural-c11", "rexx-procedural-c11", "lua-procedural-c11", "javascript-procedural-c11"
     ];
 
     private static readonly string[] IntegerLanguages = [
-        "plm-bounded", "portable-b", "sql-c11-bounded", "compact-forth-79", "lisp-integer-subset",
+        "plm-bounded", "modula-2-bounded", "portable-b", "sql-c11-bounded", "compact-forth-79", "lisp-integer-subset",
         "algol60-bounded", "small-bcpl-block", "fortran77-bounded"
     ];
     private static readonly string[] IntegerFunctions = [Functions[0], Functions[1], Functions[2], Functions[3], Functions[7], Functions[11], Functions[15], Functions[17]];
