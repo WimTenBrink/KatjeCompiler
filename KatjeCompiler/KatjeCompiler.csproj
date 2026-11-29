@@ -35,6 +35,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Manual.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="ArduinoProjects.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="README.md" />
     <None Include="BASIC_SPEC.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="KatjeCompiler.md" />

@@ -14,9 +14,9 @@ public sealed class BasicProjectDocument : Form
     private readonly TextBox _aiPrompt = new() { Dock = DockStyle.Top, Multiline = true, AcceptsReturn = true, ScrollBars = ScrollBars.Vertical, WordWrap = true, Height = 96, PlaceholderText = "Optional: describe the program you want AI to create." };
     private readonly ComboBox _language = new() { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList, DisplayMember = nameof(LanguageChoice.Label) };
     private readonly ComboBox _examplesLanguage = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, DisplayMember = nameof(LanguageChoice.Label) };
-    private readonly ListBox _exampleList = new() { Dock = DockStyle.Fill, IntegralHeight = false, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 42 };
+    private readonly ListBox _exampleList = new() { Dock = DockStyle.Fill, IntegralHeight = false, DrawMode = DrawMode.OwnerDrawVariable };
     private readonly TextBox _exampleDescription = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, WordWrap = true, ScrollBars = ScrollBars.Vertical };
-    private readonly TextBox _exampleSource = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, WordWrap = true, ScrollBars = ScrollBars.Both, AcceptsReturn = true, AcceptsTab = true, Font = new Font(FontFamily.GenericMonospace, 9F) };
+    private readonly FastColoredTextBox _exampleSource = new() { Dock = DockStyle.Fill, ReadOnly = true, WordWrap = false, ShowLineNumbers = true, Font = new Font("Consolas", 9F) };
     private IReadOnlyList<LanguageCodeExample> _availableExamples = [];
     private LanguageCodeExample? _selectedExample;
     private bool _syncingExampleLanguage;
@@ -48,6 +48,8 @@ public sealed class BasicProjectDocument : Form
         _examplesLanguage.SelectedIndexChanged += (_, _) => SynchronizeExampleLanguage(fromExamplesPage: true);
         _exampleList.SelectedIndexChanged += (_, _) => SelectExample();
         _exampleList.DrawItem += DrawExampleItem;
+        _exampleList.MeasureItem += MeasureExampleItem;
+        _exampleList.SizeChanged += (_, _) => _exampleList.Refresh();
         _target.Items.AddRange(["Windows", "Linux"]);
         _target.SelectedItem = "Windows";
         Width = 760;
@@ -253,17 +255,42 @@ public sealed class BasicProjectDocument : Form
         }
     }
 
+    private void MeasureExampleItem(object? sender, MeasureItemEventArgs args)
+    {
+        if (args.Index < 0 || args.Index >= _exampleList.Items.Count || _exampleList.Items[args.Index] is not LanguageCodeExample example)
+        {
+            args.ItemHeight = _exampleList.Font.Height * 3;
+            return;
+        }
+
+        int width = Math.Max(20, _exampleList.ClientSize.Width - 10);
+        using var nameFont = new Font(_exampleList.Font, FontStyle.Bold);
+        Size nameSize = TextRenderer.MeasureText(example.Name, nameFont, new Size(width, int.MaxValue),
+            TextFormatFlags.Left | TextFormatFlags.WordBreak);
+        Size descriptionSize = TextRenderer.MeasureText(example.Description, _exampleList.Font, new Size(width, int.MaxValue),
+            TextFormatFlags.Left | TextFormatFlags.WordBreak);
+        args.ItemHeight = Math.Max(_exampleList.Font.Height * 4, nameSize.Height + descriptionSize.Height + 8);
+    }
+
+    private static string NormalizeSourceLineBreaks(string source) => source
+        .Replace("\r\n", "\n", StringComparison.Ordinal)
+        .Replace('\r', '\n')
+        .Replace("\n", Environment.NewLine, StringComparison.Ordinal);
+
     private void DrawExampleItem(object? sender, DrawItemEventArgs args)
     {
         if (args.Index < 0 || args.Index >= _exampleList.Items.Count || _exampleList.Items[args.Index] is not LanguageCodeExample example) return;
         args.DrawBackground();
-        Rectangle nameBounds = new(args.Bounds.X + 5, args.Bounds.Y + 2, args.Bounds.Width - 10, Font.Height + 2);
-        Rectangle descriptionBounds = new(args.Bounds.X + 5, nameBounds.Bottom, args.Bounds.Width - 10, Math.Max(1, args.Bounds.Bottom - nameBounds.Bottom - 2));
+        int width = Math.Max(20, args.Bounds.Width - 10);
         using var nameFont = new Font(_exampleList.Font, FontStyle.Bold);
+        Size nameSize = TextRenderer.MeasureText(example.Name, nameFont, new Size(width, int.MaxValue),
+            TextFormatFlags.Left | TextFormatFlags.WordBreak);
+        Rectangle nameBounds = new(args.Bounds.X + 5, args.Bounds.Y + 3, width, nameSize.Height);
+        Rectangle descriptionBounds = new(args.Bounds.X + 5, nameBounds.Bottom + 2, width, Math.Max(1, args.Bounds.Bottom - nameBounds.Bottom - 5));
         TextRenderer.DrawText(args.Graphics, example.Name, nameFont, nameBounds, args.ForeColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
         TextRenderer.DrawText(args.Graphics, example.Description, _exampleList.Font, descriptionBounds, args.ForeColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
         args.DrawFocusRectangle();
     }
 
@@ -272,7 +299,10 @@ public sealed class BasicProjectDocument : Form
         if (_exampleList.SelectedItem is not LanguageCodeExample example) return;
         _selectedExample = example;
         _exampleDescription.Text = example.Description;
-        _exampleSource.Text = example.Source;
+        _exampleSource.Text = NormalizeSourceLineBreaks(example.Source);
+        LanguageChoice? language = _language.SelectedItem as LanguageChoice;
+        if (language is not null)
+            LanguageEditorStyling.Apply(_exampleSource, language.Core, ignoreCase: false);
         if (example.RuntimeCoreId is not null)
             _name.Text = RuntimeExampleProjectName(example.LanguageId, example.RuntimeCoreId);
         if (_language.SelectedItem is LanguageChoice current &&
@@ -285,6 +315,7 @@ public sealed class BasicProjectDocument : Form
                 _syncingExampleLanguage = true;
                 _language.SelectedItem = matching;
                 _syncingExampleLanguage = false;
+                LanguageEditorStyling.Apply(_exampleSource, matching.Core, ignoreCase: false);
             }
         }
     }

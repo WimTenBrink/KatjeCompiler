@@ -1,11 +1,5 @@
 <Solution>
-  <Folder Name="/Runtime Projects/">
-    <Project Path="Core/Runtime/CollectionsCore/CollectionsCore.csproj" />
-    <Project Path="Core/Runtime/CompressionCore/CompressionCore.csproj" />
-    <Project Path="Core/Runtime/IdentityCore/IdentityCore.csproj" />
-    <Project Path="Core/Runtime/ImageCore/ImageCore.csproj" />
-    <Project Path="Core/Runtime/XmlCore/XmlCore.csproj" />
-  </Folder>
+  <Folder Name="/Runtime Projects/" />
   <Folder Name="/Solution Items/">
     <File Path="README.md" />
     <File Path="Directory.Packages.props" />
@@ -61,24 +55,29 @@
     <Project Path="Core/MathCore/MathCore.csproj" />
     <Project Path="Core/Runtime/AudioCore/AudioCore.csproj" />
     <Project Path="Core/Runtime/BooleansCore/BooleansCore.csproj" />
-    <Project Path="Core/Runtime/FloatingPointCore/FloatingPointCore.csproj" />
-    <Project Path="Core/Runtime/HandleCore/HandleCore.csproj" />
-    <Project Path="Core/Runtime/IntegersCore/IntegersCore.csproj" />
-    <Project Path="Core/Runtime/NetworkEventCore/NetworkEventCore.csproj" />
-    <Project Path="Core/Runtime/RandomCore/RandomCore.csproj" />
-    <Project Path="Core/Runtime/RegexCore/RegexCore.csproj" />
-    <Project Path="Core/Runtime/SerialEventCore/SerialEventCore.csproj" />
-    <Project Path="Core/Runtime/StringsCore/StringsCore.csproj" />
-    <Project Path="Core/Runtime/ThreadingCore/ThreadingCore.csproj" />
-    <Project Path="Core/RuntimeCore/RuntimeCore.csproj" />
-    <Project Path="Core/SQLiteCore/SQLiteCore.csproj" />
+    <Project Path="Core/Runtime/CollectionsCore/CollectionsCore.csproj" />
+    <Project Path="Core/Runtime/CompressionCore/CompressionCore.csproj" />
     <Project Path="Core/Runtime/DiskCore/DiskCore.csproj" />
     <Project Path="Core/Runtime/EventCore/EventCore.csproj" />
+    <Project Path="Core/Runtime/FloatingPointCore/FloatingPointCore.csproj" />
+    <Project Path="Core/Runtime/HandleCore/HandleCore.csproj" />
+    <Project Path="Core/Runtime/IdentityCore/IdentityCore.csproj" />
+    <Project Path="Core/Runtime/ImageCore/ImageCore.csproj" />
+    <Project Path="Core/Runtime/IntegersCore/IntegersCore.csproj" />
     <Project Path="Core/Runtime/KeyboardCore/KeyboardCore.csproj" />
     <Project Path="Core/Runtime/MouseCore/MouseCore.csproj" />
     <Project Path="Core/Runtime/NetworkCore/NetworkCore.csproj" />
+    <Project Path="Core/Runtime/NetworkEventCore/NetworkEventCore.csproj" />
+    <Project Path="Core/Runtime/RandomCore/RandomCore.csproj" />
+    <Project Path="Core/Runtime/RegexCore/RegexCore.csproj" />
     <Project Path="Core/Runtime/SerialCore/SerialCore.csproj" />
+    <Project Path="Core/Runtime/SerialEventCore/SerialEventCore.csproj" />
+    <Project Path="Core/Runtime/StringsCore/StringsCore.csproj" />
     <Project Path="Core/Runtime/SysInfoCore/SysInfoCore.csproj" />
+    <Project Path="Core/Runtime/ThreadingCore/ThreadingCore.csproj" />
+    <Project Path="Core/Runtime/XmlCore/XmlCore.csproj" />
+    <Project Path="Core/RuntimeCore/RuntimeCore.csproj" />
+    <Project Path="Core/SQLiteCore/SQLiteCore.csproj" />
     <Project Path="Core/StatisticCore/StatisticCore.csproj" />
   </Folder>
 </Solution>

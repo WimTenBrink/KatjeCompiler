@@ -90,17 +90,43 @@ public sealed class ClangCompilerDriver
         }
         if (UsesWsl)
         {
-            List<string> arguments = ["-std=c11", "-D_POSIX_C_SOURCE=200809L", "-Os", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections", "-s", "-Wall", "-Wextra"];
-            if (usesThreading) arguments.Add("-pthread");
-            if (!usesGraphics && !usesXml) arguments.Add("-static");
-            if (usesSqlite) arguments.AddRange(SqliteDefines.Select(value => "-D" + value));
-            if (usesXml) AddXmlIncludeDirectory(arguments, UsesWsl);
-            arguments.Add(compilerSource);
-            if (usesSqlite) arguments.Add(CompilerPath(sqliteSource));
+            List<string> compileOptions = ["-std=c11", "-D_POSIX_C_SOURCE=200809L", "-Os", "-ffunction-sections", "-fdata-sections", "-Wall", "-Wextra"];
+            if (usesThreading) compileOptions.Add("-pthread");
+            if (usesSqlite) compileOptions.AddRange(SqliteDefines.Select(value => "-D" + value));
+            if (usesXml) AddXmlIncludeDirectory(compileOptions, UsesWsl);
             if (usesGraphics)
             {
                 string? includeDirectory = _sdlIncludeDirectory ?? Environment.GetEnvironmentVariable("SDL2_INCLUDE_DIR");
-                if (!string.IsNullOrWhiteSpace(includeDirectory)) arguments.AddRange(["-I", CompilerPath(includeDirectory)]);
+                if (!string.IsNullOrWhiteSpace(includeDirectory)) compileOptions.AddRange(["-I", CompilerPath(includeDirectory)]);
+            }
+
+            string wslCompilerObject = CompilerPath(obj);
+            List<string> sourceArguments = [.. compileOptions, "-c", compilerSource, "-o", wslCompilerObject];
+            ClangCompilationResult sourceCompile = await RunCompilerAsync(CreateStartInfo(sourceArguments), output, cancellationToken).ConfigureAwait(false);
+            if (!sourceCompile.Succeeded) return sourceCompile;
+
+            var wslLinkObjects = new List<string> { wslCompilerObject };
+            string combinedStandardOutput = sourceCompile.StandardOutput;
+            string combinedStandardError = sourceCompile.StandardError;
+            if (usesSqlite)
+            {
+                string sqliteObject = CompilerPath(Path.Combine(Path.GetDirectoryName(obj)!, "sqlite3.o"));
+                List<string> sqliteArguments = [.. compileOptions, "-Wno-sign-compare", "-Wno-unused-variable", "-Wno-unused-function", "-Wno-unused-but-set-variable",
+                    "-c", CompilerPath(sqliteSource), "-o", sqliteObject];
+                ClangCompilationResult sqliteCompile = await RunCompilerAsync(CreateStartInfo(sqliteArguments), output, cancellationToken).ConfigureAwait(false);
+                combinedStandardOutput += sqliteCompile.StandardOutput;
+                combinedStandardError += sqliteCompile.StandardError;
+                if (!sqliteCompile.Succeeded)
+                    return new ClangCompilationResult(output, sqliteCompile.ExitCode, combinedStandardOutput, combinedStandardError);
+                wslLinkObjects.Add(sqliteObject);
+            }
+
+            List<string> arguments = ["-Wl,--gc-sections", "-s"];
+            if (!usesGraphics && !usesXml) arguments.Add("-static");
+            if (usesThreading) arguments.Add("-pthread");
+            arguments.AddRange(wslLinkObjects);
+            if (usesGraphics)
+            {
                 string? libraryDirectory = _sdlLibraryDirectory ?? Environment.GetEnvironmentVariable("SDL2_LIB_DIR");
                 if (!string.IsNullOrWhiteSpace(libraryDirectory)) arguments.AddRange(["-L", CompilerPath(libraryDirectory)]);
                 arguments.AddRange(["-Wl,-Bdynamic", "-lSDL2"]);
@@ -114,7 +140,9 @@ public sealed class ClangCompilerDriver
             if (usesCompression) arguments.Add("-lz");
             arguments.Add("-lm");
             arguments.AddRange(["-o", compilerOutput]);
-            return await RunCompilerAsync(CreateStartInfo(arguments), output, cancellationToken).ConfigureAwait(false);
+            ClangCompilationResult wslLink = await RunCompilerAsync(CreateStartInfo(arguments), output, cancellationToken).ConfigureAwait(false);
+            return new ClangCompilationResult(output, wslLink.ExitCode, combinedStandardOutput + wslLink.StandardOutput,
+                combinedStandardError + wslLink.StandardError);
         }
 
         string compilerObject = CompilerPath(obj);
@@ -133,7 +161,8 @@ public sealed class ClangCompilerDriver
         if (usesSqlite)
         {
             string sqliteObject = Path.Combine(Path.GetDirectoryName(obj)!, "sqlite3" + Path.GetExtension(obj));
-            List<string> sqliteCompileArguments = [.. common, .. SqliteDefines.Select(value => "-D" + value), "-c", CompilerPath(sqliteSource), "-o", CompilerPath(sqliteObject)];
+            List<string> sqliteCompileArguments = [.. common, "-Wno-sign-compare", "-Wno-unused-variable", "-Wno-unused-function", "-Wno-unused-but-set-variable",
+                .. SqliteDefines.Select(value => "-D" + value), "-c", CompilerPath(sqliteSource), "-o", CompilerPath(sqliteObject)];
             ClangCompilationResult sqliteCompile = await RunCompilerAsync(CreateStartInfo(sqliteCompileArguments), output, cancellationToken).ConfigureAwait(false);
             if (!sqliteCompile.Succeeded) return new ClangCompilationResult(output, sqliteCompile.ExitCode,
                 compile.StandardOutput + sqliteCompile.StandardOutput, compile.StandardError + sqliteCompile.StandardError);
@@ -240,8 +269,8 @@ public sealed class ClangCompilerDriver
         if (!generatedC.Succeeded || !usesSqlite) return generatedC;
 
         string sqliteAssembly = Path.ChangeExtension(output, ".sqlite.s");
-        List<string> sqliteArguments = [.. common, .. SqliteDefines.Select(value => "-D" + value), "-S",
-            CompilerPath(sqliteSource), "-o", CompilerPath(sqliteAssembly)];
+        List<string> sqliteArguments = [.. common, "-Wno-sign-compare", "-Wno-unused-variable", "-Wno-unused-function", "-Wno-unused-but-set-variable",
+            .. SqliteDefines.Select(value => "-D" + value), "-S", CompilerPath(sqliteSource), "-o", CompilerPath(sqliteAssembly)];
         ClangCompilationResult generatedSqlite = await RunCompilerAsync(CreateStartInfo(sqliteArguments), sqliteAssembly, cancellationToken).ConfigureAwait(false);
         return new ClangCompilationResult(output, generatedSqlite.ExitCode,
             generatedC.StandardOutput + generatedSqlite.StandardOutput,

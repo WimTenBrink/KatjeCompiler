@@ -20,9 +20,9 @@ public sealed class LanguageAssistantDocument : Form
     private readonly ComboBox _key = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140 };
     private readonly TextBox _systemPrompt = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, WordWrap = true };
     private readonly TextBox _userPrompt = new() { Dock = DockStyle.Fill, Multiline = true, AcceptsReturn = true, ScrollBars = ScrollBars.Vertical, WordWrap = true, PlaceholderText = "Describe what you want the AI to do, or ask a question." };
-    private readonly TextBox _existingCode = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = true, Font = new Font("Consolas", 10F) };
+    private readonly FastColoredTextBox _existingCode = new() { Dock = DockStyle.Fill, ReadOnly = true, WordWrap = false, ShowLineNumbers = true, Font = new Font("Consolas", 10F) };
     private readonly TextBox _answerText = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, WordWrap = true };
-    private readonly TextBox _answerCode = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = true, Font = new Font("Consolas", 10F) };
+    private readonly FastColoredTextBox _answerCode = new() { Dock = DockStyle.Fill, ReadOnly = true, WordWrap = false, ShowLineNumbers = true, Font = new Font("Consolas", 10F) };
     private readonly Button _send = new() { Text = "Ask AI", AutoSize = true };
     private readonly Button _applyCode = new() { Text = "Approve and replace IDE code", AutoSize = true, Enabled = false };
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
@@ -32,6 +32,14 @@ public sealed class LanguageAssistantDocument : Form
 
     private sealed record ProviderOption(AiProviderKey Key, string Name, string CredentialProviderName);
     private sealed record ProviderData(string[] Models, string[] Keys, string? SelectedModel, string? SelectedKey);
+    private static void SetSourceCode(FastColoredTextBox editor, ILanguageCore languageCore, string source)
+    {
+        editor.Text = source.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Replace("\n", Environment.NewLine, StringComparison.Ordinal);
+        LanguageEditorStyling.Apply(editor, languageCore, ignoreCase: false);
+    }
+
     private sealed record AssistantResponse(string Text, string Code);
     private sealed record AssistantResult(AssistantResponse? Response, string HistoryFile, string? RawResponse = null,
         string? ParseError = null, string? ValidationError = null, int Attempts = 1);
@@ -53,7 +61,7 @@ public sealed class LanguageAssistantDocument : Form
         _applyApprovedCode = applyCode;
         _report = report;
         _systemPrompt.Text = BuildSystemPrompt(languageCore);
-        _existingCode.Text = sourceCode;
+        SetSourceCode(_existingCode, languageCore, sourceCode);
         Text = $"AI Assistant — {languageCore.Name}";
         Width = 1120;
         Height = 820;
@@ -342,7 +350,7 @@ public sealed class LanguageAssistantDocument : Form
             _answerText.Text = translationError is null
                 ? result.Response.Text
                 : $"{result.Response.Text}{Environment.NewLine}{Environment.NewLine}The proposed source still fails source-to-C translation after {result.Attempts} attempts and cannot be approved:{Environment.NewLine}{translationError}";
-            _answerCode.Text = result.Response.Code;
+            SetSourceCode(_answerCode, _languageCore, result.Response.Code);
             _tabs.SelectedTab = _tabs.TabPages[2];
             _approvedCode = string.IsNullOrWhiteSpace(result.Response.Code) || translationError is not null ? null : result.Response.Code;
             _applyCode.Enabled = _approvedCode is not null;

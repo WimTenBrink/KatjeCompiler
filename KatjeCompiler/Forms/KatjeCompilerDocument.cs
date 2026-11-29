@@ -18,6 +18,7 @@ public sealed class KatjeCompilerDocument : Form
     private readonly AutocompleteMenu _completion;
     private readonly FastColoredTextBox _generated = new() { Dock = DockStyle.Fill, ReadOnly = true, WordWrap = false, ShowLineNumbers = true };
     private readonly RichTextBox _output = new() { Dock = DockStyle.Fill, ReadOnly = true, WordWrap = true, Font = new Font("Consolas", 10F) };
+    private readonly RichTextBox _buildOutput = new() { Dock = DockStyle.Fill, ReadOnly = true, WordWrap = true, Font = new Font("Consolas", 10F) };
     private readonly DataGridView _variables = new()
     {
         Dock = DockStyle.Fill,
@@ -158,6 +159,7 @@ public sealed class KatjeCompilerDocument : Form
         catch (LanguageSyntaxException exception)
         {
             string message = $"KatjeCompiler translation error at line {exception.Diagnostic.Line}, column {exception.Diagnostic.Column}: {exception.Diagnostic.Message}";
+            SetBuildOutput(message);
             AppendOutput(message + Environment.NewLine);
             ShowCompilerErrors("KatjeCompiler source errors", string.Empty, message,
                 [new CompilerDiagnostic("Error", _sourcePath ?? string.Empty, exception.Diagnostic.Line, exception.Diagnostic.Column, exception.Diagnostic.Message)], generatedCode: false);
@@ -165,6 +167,7 @@ public sealed class KatjeCompilerDocument : Form
         }
         catch (Exception exception)
         {
+            SetBuildOutput($"Transpilation failed: {exception.Message}");
             AppendOutput($"Transpilation failed: {exception.Message}");
             SetStatus("Transpilation failed.");
             _report(exception, "Transpile KatjeCompiler BASIC to C");
@@ -177,6 +180,7 @@ public sealed class KatjeCompilerDocument : Form
         if (string.IsNullOrWhiteSpace(sourcePath))
         {
             SetStatus("Create or save a named project before compiling.");
+            SetBuildOutput("Save the program into a named project before compiling.");
             AppendOutput("Save the program into a named project before compiling.");
             return;
         }
@@ -186,6 +190,7 @@ public sealed class KatjeCompilerDocument : Form
         if (string.IsNullOrWhiteSpace(sourcePath)) return;
         try
         {
+            SetBuildOutput("Building BASIC project...");
             SetStatus("Queued C generation and build...");
             BasicBuildArtifact artifact = await _tasks.Enqueue("Compile KatjeCompiler program", async context =>
             {
@@ -255,20 +260,22 @@ public sealed class KatjeCompilerDocument : Form
             }, _documentLifetime?.Token ?? CancellationToken.None);
             ClangCompilationResult result = artifact.Compilation;
             string assemblyMessage = artifact.Assembly is { Succeeded: true } assembly
-                ? $"Assembly output: {assembly.ExecutablePath}{(artifact.SqliteAssemblyPath is null ? string.Empty : $"; SQLite assembly: {artifact.SqliteAssemblyPath}")}{Environment.NewLine}"
+                ? $"Assembly output: {assembly.ExecutablePath}{(artifact.SqliteAssemblyPath is null ? string.Empty : $"; SQLite assembly: {artifact.SqliteAssemblyPath}")}{Environment.NewLine}{assembly.StandardOutput}{assembly.StandardError}"
                 : artifact.Assembly is { } failedAssembly
                     ? $"Assembly generation failed (exit code {failedAssembly.ExitCode}).{Environment.NewLine}{failedAssembly.StandardOutput}{failedAssembly.StandardError}"
                     : artifact.AssemblyUnsupported ? "Assembly output unavailable: select Clang; cl.exe does not produce this assembly listing." + Environment.NewLine : string.Empty;
-            AppendOutput(result.Succeeded
+            string buildOutput = result.Succeeded
                 ? $"Build succeeded: {result.ExecutablePath}{Environment.NewLine}{assemblyMessage}{result.StandardOutput}{result.StandardError}"
-                : $"Build failed (exit code {result.ExitCode}).{Environment.NewLine}{assemblyMessage}{result.StandardOutput}{result.StandardError}");
+                : $"Build failed (exit code {result.ExitCode}).{Environment.NewLine}{assemblyMessage}{result.StandardOutput}{result.StandardError}";
+            SetBuildOutput(buildOutput);
+            AppendOutput(buildOutput);
             if (string.Equals(ReadSource(), source, StringComparison.Ordinal))
             {
                 _dirty = false;
                 UpdateTitle();
             }
             SetStatus(result.Succeeded
-                ? artifact.Assembly is { Succeeded: false } ? "Build succeeded, but assembly generation failed; review Build Output."
+                ? artifact.Assembly is { Succeeded: false } ? "Build succeeded, but assembly generation failed; review Output."
                 : artifact.AssemblyUnsupported ? "Build succeeded; select Clang to generate assembly output."
                 : "Build succeeded; assembly output generated."
                 : "The C compiler reported build errors.");
@@ -281,6 +288,7 @@ public sealed class KatjeCompilerDocument : Form
         catch (LanguageSyntaxException exception)
         {
             string message = $"KatjeCompiler translation error at line {exception.Diagnostic.Line}, column {exception.Diagnostic.Column}: {exception.Diagnostic.Message}";
+            SetBuildOutput(message);
             AppendOutput(message + Environment.NewLine);
             ShowCompilerErrors("KatjeCompiler source errors", string.Empty, message,
                 [new CompilerDiagnostic("Error", _sourcePath ?? string.Empty, exception.Diagnostic.Line, exception.Diagnostic.Column, exception.Diagnostic.Message)], generatedCode: false);
@@ -288,6 +296,7 @@ public sealed class KatjeCompilerDocument : Form
         }
         catch (Exception exception)
         {
+            SetBuildOutput($"Build failed: {exception.Message}");
             AppendOutput($"Build failed: {exception.Message}");
             SetStatus("Build failed.");
             _report(exception, "Compile BASIC program with configured C compiler");
@@ -437,6 +446,7 @@ public sealed class KatjeCompilerDocument : Form
         var pageTabs = new TabControl { Name = "WorkspaceTabs", Dock = DockStyle.Fill };
         _workspaceTabs = pageTabs;
         var sourcePage = new TabPage("Source & Debug");
+        var outputPage = new TabPage("Output");
         var generatedPage = new TabPage("Generated C");
         var graphicsPage = new TabPage("Graphics Preview");
         var projectFilesPage = new TabPage("Project Files");
@@ -474,6 +484,14 @@ public sealed class KatjeCompilerDocument : Form
         outputPanel.Controls.Add(inputStrip);
         sourceLayout.Controls.Add(outputPanel, 0, 1);
         sourcePage.Controls.Add(sourceLayout);
+        var buildOutputPanel = new Panel { Dock = DockStyle.Fill };
+        buildOutputPanel.Controls.Add(_buildOutput);
+        var buildOutputCommands = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(4) };
+        var copyBuildOutput = new Button { Text = "Copy", AutoSize = true };
+        copyBuildOutput.Click += (_, _) => CopyBuildOutput();
+        buildOutputCommands.Controls.Add(copyBuildOutput);
+        buildOutputPanel.Controls.Add(buildOutputCommands);
+        outputPage.Controls.Add(buildOutputPanel);
         generatedPage.Controls.Add(_generated);
         graphicsPage.Controls.Add(_graphics);
         projectFilesPage.Controls.Add(_projectFiles);
@@ -484,7 +502,7 @@ public sealed class KatjeCompilerDocument : Form
             TextAlign = ContentAlignment.TopLeft,
             Text = "KatjeCompiler Studio edits numbered and unnumbered BASIC programs, runs them in a cancellable step interpreter, and uses the BASIC language core to emit portable C11 before compiling with Clang.\r\n\r\nF5 runs or continues from the source page and refreshes the project file index on the Project Files page; F10 steps, and F7 generates and compiles. Choose a Windows or Linux target for each project. Configure LLVM Clang, workspace, and WSL settings from Tools > Compiler & Language Settings. C and classic Pascal source also use their language cores and build through generated C. Native graphics programs require SDL2 development files."
         });
-        pageTabs.TabPages.AddRange([sourcePage, generatedPage, graphicsPage, _setupPage, _helpPage, projectFilesPage, aboutPage]);
+        pageTabs.TabPages.AddRange([sourcePage, outputPage, generatedPage, graphicsPage, _setupPage, _helpPage, projectFilesPage, aboutPage]);
 
         var commands = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.Top };
         commands.Items.Add(new ToolStripButton("New", null, (_, _) => NewSource()) { ToolTipText = "Clear the current editor" });
@@ -796,6 +814,38 @@ public sealed class KatjeCompilerDocument : Form
         if (_interpreter is null) return;
         foreach ((string name, BasicValue value) in _interpreter.Variables.OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase))
             _variables.Rows.Add(name, value.AsString());
+    }
+
+    private void SetBuildOutput(string text)
+    {
+        _buildOutput.Text = text.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Replace("\n", Environment.NewLine, StringComparison.Ordinal);
+        _buildOutput.SelectAll();
+        _buildOutput.SelectionColor = _buildOutput.ForeColor;
+        _buildOutput.SelectionBackColor = _buildOutput.BackColor;
+        MatchCollection diagnostics = Regex.Matches(_buildOutput.Text,
+            @"(?im)^.*\b(?<severity>fatal\s+error|error|warning|failed|failure)\b.*$", RegexOptions.CultureInvariant);
+        foreach (Match match in diagnostics)
+        {
+            _buildOutput.Select(match.Index, match.Length);
+            bool isWarning = match.Groups["severity"].Value.Equals("warning", StringComparison.OrdinalIgnoreCase);
+            _buildOutput.SelectionColor = isWarning ? Color.DarkGoldenrod : Color.DarkRed;
+            _buildOutput.SelectionBackColor = isWarning ? Color.LemonChiffon : Color.MistyRose;
+        }
+        _buildOutput.Select(0, 0);
+        if (diagnostics.Count > 0 && _workspaceTabs is not null)
+            _workspaceTabs.SelectedTab = _workspaceTabs.TabPages.Cast<TabPage>().FirstOrDefault(page => page.Text == "Output") ?? _workspaceTabs.SelectedTab;
+    }
+
+    private void CopyBuildOutput()
+    {
+        if (_buildOutput.TextLength == 0) return;
+        try { Clipboard.SetText(_buildOutput.Text); }
+        catch (Exception exception) when (exception is ExternalException or ThreadStateException)
+        {
+            _report(exception, "Copy compiler output to clipboard");
+        }
     }
 
     private void AppendOutput(string text)

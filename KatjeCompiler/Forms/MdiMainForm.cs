@@ -95,12 +95,13 @@ public sealed class MdiMainForm : Form
                 child.Icon = Icon;
                 WinFormsDocumentStyler.Apply(child);
             }
-            bool hasSourceDocument = ActiveMdiChild is KatjeCompilerDocument or SourceCodeDocument;
+            bool hasSourceDocument = ActiveMdiChild is KatjeCompilerDocument or SourceCodeDocument or ArduinoProjectDocument;
+            bool canSaveAs = ActiveMdiChild is KatjeCompilerDocument or SourceCodeDocument;
             if (_saveBasicMenuItem is not null) _saveBasicMenuItem.Enabled = hasSourceDocument;
-            if (_saveBasicAsMenuItem is not null) _saveBasicAsMenuItem.Enabled = hasSourceDocument;
+            if (_saveBasicAsMenuItem is not null) _saveBasicAsMenuItem.Enabled = canSaveAs;
             if (_saveBasicToolbarButton is not null) _saveBasicToolbarButton.Enabled = hasSourceDocument;
             if (_compileToolbarButton is not null) _compileToolbarButton.Enabled = hasSourceDocument;
-            if (_transpileToolbarButton is not null) _transpileToolbarButton.Enabled = hasSourceDocument;
+            if (_transpileToolbarButton is not null) _transpileToolbarButton.Enabled = canSaveAs;
             if (_basicMenu is not null) _basicMenu.Enabled = ActiveMdiChild is KatjeCompilerDocument;
         };
     }
@@ -109,6 +110,8 @@ public sealed class MdiMainForm : Form
     {
         var file = new ToolStripMenuItem("&File");
         file.DropDownItems.Add(CreateMenu("New Programming Project...", (_, _) => OpenProjectCreator(), Keys.Control | Keys.N));
+        file.DropDownItems.Add(CreateMenu("New Arduino Board Project...", (_, _) => OpenArduinoProjectCreator()));
+        file.DropDownItems.Add(CreateMenu("Open Arduino Board Project...", (_, _) => OpenArduinoProjectPicker()));
         file.DropDownItems.Add(CreateMenu("Open Existing Project...", (_, _) => OpenProjectCreator(showExistingProjects: true), Keys.Control | Keys.O));
         file.DropDownItems.Add(CreateMenu("Open Source Program...", (_, _) => OpenKatjeCompilerPicker(), Keys.Control | Keys.Shift | Keys.O));
         _saveBasicMenuItem = CreateMenu("Save Source", (_, _) => SaveActiveSource(), Keys.Control | Keys.S);
@@ -137,6 +140,9 @@ public sealed class MdiMainForm : Form
         view.DropDownItems.Add(CreateMenu("Refresh active document", (_, _) => RefreshActiveDocument()));
         var tools = new ToolStripMenuItem("&Tools");
         tools.DropDownItems.Add(CreateMenu("Background Tasks", (_, _) => OpenTaskManager()));
+        tools.DropDownItems.Add(new ToolStripSeparator());
+        tools.DropDownItems.Add(CreateMenu("Check Connected Arduino Boards...", (_, _) => OpenConnectedArduinoBoards()));
+        tools.DropDownItems.Add(CreateMenu("Arduino Board Manager...", (_, _) => OpenArduinoBoardManager()));
         tools.DropDownItems.Add(new ToolStripSeparator());
         tools.DropDownItems.Add(CreateMenu("AI Providers & Models", (_, _) => OpenProviderSettings()));
         tools.DropDownItems.Add(CreateMenu("Compiler & Language Settings", (_, _) => OpenCompilerSettings()));
@@ -174,6 +180,7 @@ public sealed class MdiMainForm : Form
         windows.DropDownItems.Add(CreateMenu("Close all documents", (_, _) => { foreach (Form child in MdiChildren.ToArray()) child.Close(); }));
         var help = new ToolStripMenuItem("&Help");
         help.DropDownItems.Add(CreateMenu("Manual", (_, _) => OpenManual()));
+        help.DropDownItems.Add(CreateMenu("Arduino Board Projects", (_, _) => OpenCoreManual("ArduinoProjects.md", "Arduino Board Projects")));
         help.DropDownItems.Add(new ToolStripSeparator());
         var languageManuals = new ToolStripMenuItem("Language References");
         foreach (ILanguageCore languageCore in CompilerCore.Languages.OrderBy(core => core.Name, StringComparer.OrdinalIgnoreCase))
@@ -228,7 +235,7 @@ public sealed class MdiMainForm : Form
         toolbar.Items.Add(new ToolStripButton("Open Source", null, (_, _) => OpenKatjeCompilerPicker()) { ToolTipText = "Open a source file" });
         _saveBasicToolbarButton = new ToolStripButton("Save", null, (_, _) => SaveActiveSource()) { ToolTipText = "Save the active source document", Enabled = false };
         toolbar.Items.Add(_saveBasicToolbarButton);
-        _compileToolbarButton = new ToolStripButton("Compile (F7)", null, (_, _) => CompileActiveProgram()) { ToolTipText = "Build the active BASIC or translated-language project", Enabled = false };
+        _compileToolbarButton = new ToolStripButton("Compile (F7)", null, (_, _) => CompileActiveProgram()) { ToolTipText = "Build the active programming or Arduino project", Enabled = false };
         toolbar.Items.Add(_compileToolbarButton);
         _transpileToolbarButton = new ToolStripButton("Transpile", null, (_, _) => TranspileActiveProgram()) { ToolTipText = "Translate the active source without compiling it", Enabled = false };
         toolbar.Items.Add(_transpileToolbarButton);
@@ -251,6 +258,7 @@ public sealed class MdiMainForm : Form
     {
         if (ActiveMdiChild is KatjeCompilerDocument basic) _ = basic.CompileAsync();
         else if (ActiveMdiChild is SourceCodeDocument source) source.CompileProgram();
+        else if (ActiveMdiChild is ArduinoProjectDocument arduino) _ = arduino.CompileProgram();
     }
 
     private void TranspileActiveProgram()
@@ -279,6 +287,44 @@ public sealed class MdiMainForm : Form
     {
         var document = new BasicProjectDocument(_compilerSettings, _projectExamples, _aiTasks, OpenCreatedProject, Report, showExistingProjects) { MdiParent = this };
         _layout.RestoreAndTrack(document, $"NewBasicProject:{Guid.NewGuid():N}", sharedSizeKey: nameof(BasicProjectDocument));
+        document.Show();
+        document.Activate();
+    }
+
+    private void OpenArduinoProjectCreator()
+    {
+        var document = new ArduinoProjectCreatorDocument(_compilerSettings, _aiTasks, _dataDirectory, OpenArduinoProject, Report) { MdiParent = this };
+        _layout.RestoreAndTrack(document, $"NewArduinoProject:{Guid.NewGuid():N}", sharedSizeKey: nameof(ArduinoProjectCreatorDocument));
+        document.Show();
+        document.Activate();
+    }
+
+    private void OpenConnectedArduinoBoards() => OpenSingleton<ArduinoConnectedBoardsDocument>(
+        () => new ArduinoConnectedBoardsDocument(_compilerSettings, _aiTasks, _dataDirectory, Report));
+
+    private void OpenArduinoBoardManager() => OpenSingleton<ArduinoBoardManagerDocument>(
+        () => new ArduinoBoardManagerDocument(new ArduinoBoardManagerService(_dataDirectory), _aiTasks, Report));
+
+    private void OpenArduinoProjectPicker()
+    {
+        using var picker = new OpenFileDialog
+        {
+            Title = "Open Arduino Board Project",
+            Filter = "Arduino project configuration (arduino-project.json)|arduino-project.json",
+            CheckFileExists = true
+        };
+        if (picker.ShowDialog(this) == DialogResult.OK) OpenArduinoProject(Path.GetDirectoryName(picker.FileName)!);
+    }
+
+    private void OpenArduinoProject(string projectDirectory)
+    {
+        string fullDirectory = Path.GetFullPath(projectDirectory);
+        ArduinoProjectDocument? existing = MdiChildren.OfType<ArduinoProjectDocument>()
+            .FirstOrDefault(document => string.Equals(document.ProjectDirectory, fullDirectory, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null) { existing.Activate(); return; }
+        var document = new ArduinoProjectDocument(fullDirectory, _compilerSettings, _aiTasks, _dataDirectory, Report) { MdiParent = this };
+        _layout.RestoreAndTrack(document, $"ArduinoProject:{Guid.NewGuid():N}", sharedSizeKey: nameof(ArduinoProjectDocument));
+        TrackSourceDocument(document);
         document.Show();
         document.Activate();
     }
@@ -402,6 +448,8 @@ public sealed class MdiMainForm : Form
         {
             KatjeCompilerDocument basic => string.Equals(basic.SourcePath, fullPath, StringComparison.OrdinalIgnoreCase),
             SourceCodeDocument source => string.Equals(source.SourcePath, fullPath, StringComparison.OrdinalIgnoreCase),
+            ArduinoProjectDocument arduino => ArduinoProjectWorkspaceService.TryFindProjectDirectory(fullPath, out string projectDirectory) &&
+                string.Equals(arduino.ProjectDirectory, projectDirectory, StringComparison.OrdinalIgnoreCase),
             _ => false
         });
         if (existing is not null)
@@ -417,6 +465,16 @@ public sealed class MdiMainForm : Form
                 restoringDocument?.Close();
             }
             : Report;
+        if (ArduinoProjectWorkspaceService.TryFindProjectDirectory(fullPath, out string arduinoProjectDirectory))
+        {
+            var arduinoDocument = new ArduinoProjectDocument(arduinoProjectDirectory, _compilerSettings, _aiTasks, _dataDirectory, report) { MdiParent = this };
+            restoringDocument = arduinoDocument;
+            _layout.RestoreAndTrack(arduinoDocument, $"ArduinoProject:{Guid.NewGuid():N}", sharedSizeKey: nameof(ArduinoProjectDocument));
+            TrackSourceDocument(arduinoDocument);
+            arduinoDocument.Show();
+            arduinoDocument.Activate();
+            return;
+        }
         if (Path.GetExtension(fullPath).Equals(".bas", StringComparison.OrdinalIgnoreCase))
         {
             var document = new KatjeCompilerDocument(fullPath, report, SetStatus, _aiTasks, _compilerSettings) { MdiParent = this };
@@ -452,6 +510,8 @@ public sealed class MdiMainForm : Form
             source.SourcePathChanged += _ => QueueOpenProjectSave();
         if (document is KatjeCompilerDocument basic)
             basic.SourcePathChanged += _ => QueueOpenProjectSave();
+        if (document is ArduinoProjectDocument arduino)
+            arduino.SourcePathChanged += _ => QueueOpenProjectSave();
         document.FormClosed += (_, _) => QueueOpenProjectSave();
         QueueOpenProjectSave();
     }
@@ -524,6 +584,7 @@ public sealed class MdiMainForm : Form
                 {
                     KatjeCompilerDocument basic => basic.SourcePath,
                     SourceCodeDocument source => source.SourcePath,
+                    ArduinoProjectDocument arduino => arduino.SourcePath,
                     _ => null
                 })
                 .Where(path => !string.IsNullOrWhiteSpace(path))
@@ -558,6 +619,7 @@ public sealed class MdiMainForm : Form
     {
         if (ActiveMdiChild is KatjeCompilerDocument basic) basic.SaveProgram();
         else if (ActiveMdiChild is SourceCodeDocument source) source.SaveProgram();
+        else if (ActiveMdiChild is ArduinoProjectDocument arduino) arduino.SaveProgram();
     }
 
     private void SaveActiveSourceAs()
@@ -568,7 +630,7 @@ public sealed class MdiMainForm : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        if (keyData == (Keys.Control | Keys.S) && ActiveMdiChild is KatjeCompilerDocument or SourceCodeDocument)
+        if (keyData == (Keys.Control | Keys.S) && ActiveMdiChild is KatjeCompilerDocument or SourceCodeDocument or ArduinoProjectDocument)
         {
             SaveActiveSource();
             return true;
@@ -576,6 +638,11 @@ public sealed class MdiMainForm : Form
         if (keyData == Keys.F7 && ActiveMdiChild is SourceCodeDocument sourceBuild)
         {
             sourceBuild.CompileProgram();
+            return true;
+        }
+        if (keyData == Keys.F7 && ActiveMdiChild is ArduinoProjectDocument arduinoBuild)
+        {
+            _ = arduinoBuild.CompileProgram();
             return true;
         }
         if (keyData == Keys.F7 && ActiveKatjeCompilerDocument() is { } compileDocument)

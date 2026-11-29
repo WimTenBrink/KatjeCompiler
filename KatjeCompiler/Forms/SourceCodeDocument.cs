@@ -155,12 +155,19 @@ public sealed class SourceCodeDocument : Form
         _pages = new TabControl { Dock = DockStyle.Fill, Name = "ProjectPages" };
         TabControl pages = _pages;
         var sourcePage = new TabPage("Source");
-        var outputPage = new TabPage("Build Output");
+        var outputPage = new TabPage("Output");
         var generatedPage = new TabPage("Generated C");
         var projectFilesPage = new TabPage("Project Files");
         var aboutPage = new TabPage("About");
         sourcePage.Controls.Add(_editor);
-        outputPage.Controls.Add(_output);
+        var outputPanel = new Panel { Dock = DockStyle.Fill };
+        outputPanel.Controls.Add(_output);
+        var outputCommands = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(4) };
+        var copyOutput = new Button { Text = "Copy", AutoSize = true };
+        copyOutput.Click += (_, _) => CopyBuildOutput();
+        outputCommands.Controls.Add(copyOutput);
+        outputPanel.Controls.Add(outputCommands);
+        outputPage.Controls.Add(outputPanel);
         generatedPage.Controls.Add(_generatedC);
         projectFilesPage.Controls.Add(_projectFiles);
         aboutPage.Controls.Add(new Label
@@ -381,11 +388,12 @@ public sealed class SourceCodeDocument : Form
         catch (OperationCanceledException) { SetStatus("Transpilation cancelled."); }
         catch (LanguageSyntaxException exception)
         {
-            _output.Text = $"{LanguageName} error at line {exception.Diagnostic.Line}, column {exception.Diagnostic.Column}: {exception.Diagnostic.Message}";
-            SetStatus("Source translation failed; see Build Output.");
+            SetBuildOutput($"{LanguageName} error at line {exception.Diagnostic.Line}, column {exception.Diagnostic.Column}: {exception.Diagnostic.Message}");
+            SetStatus("Source translation failed; see Output.");
         }
         catch (Exception exception)
         {
+            SetBuildOutput($"Transpilation failed: {exception.Message}");
             SetStatus("Transpilation failed.");
             _report(exception, $"Transpile {LanguageName} source to C");
         }
@@ -401,6 +409,7 @@ public sealed class SourceCodeDocument : Form
         if (string.IsNullOrWhiteSpace(sourcePath)) { SetStatus("Save a named project before compiling."); return false; }
         try
         {
+            SetBuildOutput($"Building {LanguageName} project...");
             SetStatus("Queued translation and C compilation...");
             string projectName = Path.GetFileNameWithoutExtension(sourcePath);
             BuildArtifact artifact = await _tasks.Enqueue($"Build {LanguageName} project", async context =>
@@ -463,7 +472,7 @@ public sealed class SourceCodeDocument : Form
         catch (LanguageSyntaxException exception)
         {
             string message = $"{_languageCore.Name} error at line {exception.Diagnostic.Line}, column {exception.Diagnostic.Column}: {exception.Diagnostic.Message}";
-            _output.Text = message + Environment.NewLine;
+            SetBuildOutput(message);
             ShowCompilerErrors($"{LanguageName} source errors", string.Empty, message,
                 [new CompilerDiagnostic("Error", _sourcePath ?? string.Empty, exception.Diagnostic.Line, exception.Diagnostic.Column, exception.Diagnostic.Message)], generatedCode: false);
             SetStatus("Source translation reported an error.");
@@ -471,6 +480,7 @@ public sealed class SourceCodeDocument : Form
         }
         catch (Exception exception)
         {
+            SetBuildOutput($"Build failed: {exception.Message}");
             SetStatus("Compilation failed.");
             _report(exception, $"Compile {LanguageName} source");
             return false;
@@ -745,11 +755,12 @@ public sealed class SourceCodeDocument : Form
         catch (OperationCanceledException) { SetStatus("C source generation cancelled."); }
         catch (LanguageSyntaxException exception)
         {
-            _output.Text = $"{LanguageName} error at line {exception.Diagnostic.Line}, column {exception.Diagnostic.Column}: {exception.Diagnostic.Message}";
-            SetStatus("Source translation failed; see Build Output.");
+            SetBuildOutput($"{LanguageName} error at line {exception.Diagnostic.Line}, column {exception.Diagnostic.Column}: {exception.Diagnostic.Message}");
+            SetStatus("Source translation failed; see Output.");
         }
         catch (Exception exception)
         {
+            SetBuildOutput($"C source generation failed: {exception.Message}");
             SetStatus("C source generation failed.");
             _report(exception, $"Generate {LanguageName} C source");
         }
@@ -768,6 +779,7 @@ public sealed class SourceCodeDocument : Form
         {
             output.AppendLine($"Assembly output: {assembly.ExecutablePath}");
             if (sqliteAssemblyPath is not null) output.AppendLine($"SQLite assembly output: {sqliteAssemblyPath}");
+            output.Append(assembly.StandardOutput).Append(assembly.StandardError);
         }
         else if (assembly is not null)
         {
@@ -777,12 +789,12 @@ public sealed class SourceCodeDocument : Form
         else if (assemblyUnsupported) output.AppendLine("Assembly output unavailable: select Clang; cl.exe does not produce this assembly listing.");
         if (sourceWarning is not null) output.AppendLine($"WARNING: {sourceWarning}");
         output.Append(stdout).Append(stderr);
-        _output.Text = output.ToString();
+        SetBuildOutput(output.ToString());
         SetStatus(succeeded
-            ? assembly is { Succeeded: false } ? "Build succeeded, but assembly generation failed; review Build Output."
+            ? assembly is { Succeeded: false } ? "Build succeeded, but assembly generation failed; review Output."
             : assemblyUnsupported ? "Build succeeded; select Clang to generate assembly output."
             : warningCount == 0 ? "Build succeeded; assembly output generated."
-            : $"Build succeeded with {warningCount} warning(s); review Build Output."
+            : $"Build succeeded with {warningCount} warning(s); review Output."
             : "Compiler reported errors.");
         if (succeeded && string.Equals(_editor.Text, builtSource, StringComparison.Ordinal)) { _dirty = false; UpdateTitle(); }
         if (!succeeded || warningCount > 0 || assembly is { Succeeded: false })
@@ -795,6 +807,38 @@ public sealed class SourceCodeDocument : Form
                 : stdout;
             ShowCompilerErrors(succeeded ? $"{LanguageName} build diagnostics" : $"{LanguageName} compiler errors",
                 diagnosticsOutput, stderr, sourceDiagnostics, generatedCode: _extension != ".c");
+        }
+    }
+
+    private void SetBuildOutput(string text)
+    {
+        _output.Text = text.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Replace("\n", Environment.NewLine, StringComparison.Ordinal);
+        _output.SelectAll();
+        _output.SelectionColor = _output.ForeColor;
+        _output.SelectionBackColor = _output.BackColor;
+        MatchCollection diagnostics = Regex.Matches(_output.Text,
+            @"(?im)^.*\b(?<severity>fatal\s+error|error|warning|failed|failure)\b.*$", RegexOptions.CultureInvariant);
+        foreach (Match match in diagnostics)
+        {
+            _output.Select(match.Index, match.Length);
+            bool isWarning = match.Groups["severity"].Value.Equals("warning", StringComparison.OrdinalIgnoreCase);
+            _output.SelectionColor = isWarning ? Color.DarkGoldenrod : Color.DarkRed;
+            _output.SelectionBackColor = isWarning ? Color.LemonChiffon : Color.MistyRose;
+        }
+        _output.Select(0, 0);
+        if (diagnostics.Count > 0 && _pages is not null)
+            _pages.SelectedTab = _pages.TabPages.Cast<TabPage>().FirstOrDefault(page => page.Text == "Output") ?? _pages.SelectedTab;
+    }
+
+    private void CopyBuildOutput()
+    {
+        if (_output.TextLength == 0) return;
+        try { Clipboard.SetText(_output.Text); }
+        catch (Exception exception) when (exception is ExternalException or ThreadStateException)
+        {
+            _report(exception, "Copy compiler output to clipboard");
         }
     }
 
