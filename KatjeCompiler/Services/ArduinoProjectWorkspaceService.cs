@@ -14,6 +14,8 @@ public sealed record ArduinoPort(string Address, string Protocol, string BoardNa
 
 public sealed class ArduinoProjectWorkspaceService(string applicationDataDirectory)
 {
+    public const string Esp01Fqbn = "esp8266:esp8266:generic:eesz=1M";
+    public const string LegacyEsp01Fqbn = "esp8266:esp8266:esp01";
     private const string ConfigurationFileName = "arduino-project.json";
     private readonly string _applicationDataDirectory = Path.GetFullPath(applicationDataDirectory);
 
@@ -94,6 +96,11 @@ public sealed class ArduinoProjectWorkspaceService(string applicationDataDirecto
         string json = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
         ArduinoProjectConfiguration configuration = JsonSerializer.Deserialize<ArduinoProjectConfiguration>(json)
             ?? throw new JsonException($"Arduino project configuration is empty or invalid: {path}");
+        if (string.Equals(configuration.BoardFqbn, LegacyEsp01Fqbn, StringComparison.OrdinalIgnoreCase))
+        {
+            configuration = new ArduinoProjectConfiguration(Esp01Fqbn, "ESP-01 (Generic ESP8266 Module, 1 MB flash)");
+            await SaveConfigurationAsync(projectDirectory, configuration, cancellationToken).ConfigureAwait(false);
+        }
         ValidateFqbn(configuration.BoardFqbn);
         return configuration;
     }
@@ -124,6 +131,7 @@ public sealed class ArduinoProjectWorkspaceService(string applicationDataDirecto
         string projectRoot = BasicProjectWorkspaceService.GetRootDirectory(settings);
         string[] roots =
         [
+            Path.Combine("C:\\", "KatjeCompiler", "Libraries", "ArduinoData"),
             Path.Combine(_applicationDataDirectory, "Libraries", "ArduinoData"),
             Path.Combine(AppContext.BaseDirectory, "Libraries", "ArduinoData"),
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Libraries", "ArduinoData")),
@@ -185,21 +193,78 @@ public sealed class ArduinoProjectWorkspaceService(string applicationDataDirecto
     }
 
     public static async Task<ArduinoCliResult> CompileAsync(string cliPath, string fqbn, string sketchDirectory,
-        string outputDirectory, string buildDirectory, CancellationToken cancellationToken)
+        string outputDirectory, string buildDirectory, CancellationToken cancellationToken, Action<string>? outputReceived = null)
     {
         Directory.CreateDirectory(outputDirectory);
         Directory.CreateDirectory(buildDirectory);
         ArduinoCliResult result = await RunCliAsync(cliPath,
-            ["compile", "--fqbn", fqbn, "--output-dir", outputDirectory, "--build-path", buildDirectory, sketchDirectory], cancellationToken).ConfigureAwait(false);
+            ["compile", "--clean", "--verbose", "--fqbn", fqbn, "--output-dir", outputDirectory, "--build-path", buildDirectory, sketchDirectory], cancellationToken, outputReceived).ConfigureAwait(false);
         EnsureSuccess(result, "Compile Arduino project");
         return result;
     }
 
+    public static async Task<ArduinoAssemblyResult> GenerateAssemblyAsync(string cliPath, string fqbn, string sketchDirectory,
+        string sketchName, string buildDirectory, string assemblyPath, CancellationToken cancellationToken,
+        Action<string>? outputReceived = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sketchName);
+        Directory.CreateDirectory(buildDirectory);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(assemblyPath))!);
+        ArduinoCliResult database = await RunCliAsync(cliPath,
+            ["compile", "--clean", "--only-compilation-database", "--fqbn", fqbn, "--build-path", buildDirectory, sketchDirectory],
+            cancellationToken, outputReceived).ConfigureAwait(false);
+        EnsureSuccess(database, "Prepare Arduino assembly command");
+
+        string databasePath = Path.Combine(buildDirectory, "compile_commands.json");
+        if (!File.Exists(databasePath))
+            throw new FileNotFoundException("Arduino CLI did not create its compilation database for assembly generation.", databasePath);
+
+        using JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(databasePath, cancellationToken).ConfigureAwait(false));
+        JsonElement? sketchCommand = document.RootElement.EnumerateArray()
+            .Where(entry => GetString(entry, "file") is string source &&
+                Path.GetFileName(source).Equals(sketchName + ".ino.cpp", StringComparison.OrdinalIgnoreCase))
+            .Select(entry => (JsonElement?)entry)
+            .FirstOrDefault();
+        if (sketchCommand is not JsonElement entry)
+            throw new InvalidDataException($"Arduino CLI compilation database did not contain the generated sketch source '{sketchName}.ino.cpp'.");
+        string? workingDirectory = GetString(entry, "directory");
+        if (string.IsNullOrWhiteSpace(workingDirectory))
+            throw new InvalidDataException("The Arduino compilation database entry has no working directory.");
+        if (!TryGetProperty(entry, "arguments", out JsonElement argumentsElement) || argumentsElement.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("The Arduino compilation database entry has no argument array for the C++ compiler.");
+        string[] arguments = argumentsElement.EnumerateArray().Select(argument => argument.GetString()
+            ?? throw new InvalidDataException("The Arduino compilation database contains a non-string compiler argument.")).ToArray();
+        if (arguments.Length < 4)
+            throw new InvalidDataException("The Arduino C++ compiler command in the compilation database is incomplete.");
+
+        int compileFlag = Array.FindIndex(arguments, argument => argument.Equals("-c", StringComparison.Ordinal));
+        int outputFlag = Array.FindIndex(arguments, argument => argument.Equals("-o", StringComparison.Ordinal));
+        if (compileFlag < 1 || outputFlag < 0 || outputFlag + 1 >= arguments.Length)
+            throw new InvalidDataException("The Arduino C++ compiler command does not contain expected -c and -o options.");
+        arguments[compileFlag] = "-S";
+        arguments[outputFlag + 1] = Path.GetFullPath(assemblyPath);
+
+        var startInfo = new ProcessStartInfo(arguments[0])
+        {
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        foreach (string argument in arguments.Skip(1)) startInfo.ArgumentList.Add(argument);
+        (int exitCode, string stdout, string stderr) = await RunProcessAsync(startInfo, cancellationToken, outputReceived).ConfigureAwait(false);
+        string assembly = exitCode == 0
+            ? await File.ReadAllTextAsync(assemblyPath, cancellationToken).ConfigureAwait(false)
+            : string.Empty;
+        return new ArduinoAssemblyResult(assemblyPath, exitCode, stdout, stderr, assembly);
+    }
+
     public static async Task<ArduinoCliResult> UploadAsync(string cliPath, string fqbn, string port,
-        string sketchDirectory, CancellationToken cancellationToken)
+        string sketchDirectory, string inputDirectory, CancellationToken cancellationToken, Action<string>? outputReceived = null)
     {
         ArduinoCliResult result = await RunCliAsync(cliPath,
-            ["upload", "--fqbn", fqbn, "--port", port, sketchDirectory], cancellationToken).ConfigureAwait(false);
+            ["upload", "--fqbn", fqbn, "--port", port, "--input-dir", inputDirectory, sketchDirectory], cancellationToken, outputReceived).ConfigureAwait(false);
         EnsureSuccess(result, "Upload Arduino project");
         return result;
     }
@@ -281,22 +346,64 @@ public sealed class ArduinoProjectWorkspaceService(string applicationDataDirecto
     }
 
     private static async Task<ArduinoCliResult> RunCliAsync(string cliPath, IReadOnlyList<string> arguments,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Action<string>? outputReceived = null)
     {
-        var process = new Process { StartInfo = CreateStartInfo(cliPath, arguments) };
-        using (process)
+        ProcessStartInfo startInfo = CreateStartInfo(cliPath, arguments);
+        (int exitCode, string stdout, string stderr) = await RunProcessAsync(startInfo, cancellationToken, outputReceived).ConfigureAwait(false);
+        return new ArduinoCliResult(exitCode, stdout, stderr);
+    }
+
+    private static async Task<(int ExitCode, string StandardOutput, string StandardError)> RunProcessAsync(
+        ProcessStartInfo startInfo, CancellationToken cancellationToken, Action<string>? outputReceived)
+    {
+        outputReceived?.Invoke($"Command line: {FormatCommandLine(startInfo)}{Environment.NewLine}");
+        using var process = new Process { StartInfo = startInfo };
+        if (!process.Start()) throw new InvalidOperationException($"Could not start process '{startInfo.FileName}'.");
+        Task<string> stdout = PumpOutputAsync(process.StandardOutput, outputReceived);
+        Task<string> stderr = PumpOutputAsync(process.StandardError, outputReceived);
+        try { await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false); }
+        catch (OperationCanceledException)
         {
-            if (!process.Start()) throw new InvalidOperationException("Arduino CLI could not be started.");
-            Task<string> stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            Task<string> stderr = process.StandardError.ReadToEndAsync(cancellationToken);
-            try { await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false); }
-            catch (OperationCanceledException)
-            {
-                try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-                catch (InvalidOperationException) { }
-                throw;
-            }
-            return new ArduinoCliResult(process.ExitCode, await stdout.ConfigureAwait(false), await stderr.ConfigureAwait(false));
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) { }
+            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+            throw;
+        }
+        await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+        return (process.ExitCode, await stdout.ConfigureAwait(false), await stderr.ConfigureAwait(false));
+    }
+
+    private static string FormatCommandLine(ProcessStartInfo startInfo) =>
+        string.Join(" ", new[] { startInfo.FileName }.Concat(startInfo.ArgumentList).Select(QuoteCommandArgument));
+
+    private static string QuoteCommandArgument(string argument)
+    {
+        if (argument.Length > 0 && !argument.Any(character => char.IsWhiteSpace(character) || character == '"')) return argument;
+        var quoted = new StringBuilder("\"");
+        int backslashes = 0;
+        foreach (char character in argument)
+        {
+            if (character == '\\') { backslashes++; continue; }
+            if (character == '"') quoted.Append('\\', backslashes * 2 + 1).Append('"');
+            else quoted.Append('\\', backslashes).Append(character);
+            backslashes = 0;
+        }
+        quoted.Append('\\', backslashes * 2).Append('"');
+        return quoted.ToString();
+    }
+
+    private static async Task<string> PumpOutputAsync(StreamReader reader, Action<string>? outputReceived)
+    {
+        var captured = new StringBuilder();
+        char[] buffer = new char[2048];
+        while (true)
+        {
+            int count = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false);
+            if (count == 0) return captured.ToString();
+            string chunk = new(buffer, 0, count);
+            captured.Append(chunk);
+            outputReceived?.Invoke(chunk);
         }
     }
 
@@ -387,4 +494,9 @@ public sealed class ArduinoProjectWorkspaceService(string applicationDataDirecto
 public sealed record ArduinoCliResult(int ExitCode, string StandardOutput, string StandardError)
 {
     public string CombinedOutput => string.Join(Environment.NewLine, new[] { StandardOutput, StandardError }.Where(text => !string.IsNullOrWhiteSpace(text)));
+}
+
+public sealed record ArduinoAssemblyResult(string AssemblyPath, int ExitCode, string StandardOutput, string StandardError, string AssemblySource)
+{
+    public bool Succeeded => ExitCode == 0;
 }

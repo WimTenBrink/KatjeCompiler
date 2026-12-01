@@ -12,6 +12,7 @@ public sealed class MdiMainForm : Form
     private readonly WindowLayoutService _layout;
     private readonly BasicCompilerSettingsService _compilerSettings;
     private readonly BasicProjectExamplesService _projectExamples;
+    private readonly ArduinoBoardListCache _arduinoBoardCache = new();
     private readonly BrowserNetworkServerSettingsService _networkServerSettings;
     private readonly HashSet<string> _activeProjectRuns = new(StringComparer.OrdinalIgnoreCase);
     private readonly BrowserGarbageFileSettingsService _garbageFileSettings;
@@ -21,6 +22,10 @@ public sealed class MdiMainForm : Form
     private ToolStripMenuItem? _saveBasicMenuItem;
     private ToolStripMenuItem? _saveBasicAsMenuItem;
     private ToolStripMenuItem? _basicMenu;
+    private ToolStripMenuItem? _arduinoCompileMenuItem;
+    private ToolStripMenuItem? _arduinoGenerateMenuItem;
+    private ToolStripMenuItem? _arduinoUploadMenuItem;
+    private ToolStripMenuItem? _arduinoProjectActionsMenu;
     private ToolStripButton? _saveBasicToolbarButton;
     private ToolStripButton? _aiTasksToolbarButton;
     private ToolStripButton? _compileToolbarButton;
@@ -103,6 +108,11 @@ public sealed class MdiMainForm : Form
             if (_compileToolbarButton is not null) _compileToolbarButton.Enabled = hasSourceDocument;
             if (_transpileToolbarButton is not null) _transpileToolbarButton.Enabled = canSaveAs;
             if (_basicMenu is not null) _basicMenu.Enabled = ActiveMdiChild is KatjeCompilerDocument;
+            bool hasArduinoProject = ActiveMdiChild is ArduinoProjectDocument;
+            if (_arduinoCompileMenuItem is not null) _arduinoCompileMenuItem.Enabled = hasArduinoProject;
+            if (_arduinoGenerateMenuItem is not null) _arduinoGenerateMenuItem.Enabled = hasArduinoProject;
+            if (_arduinoUploadMenuItem is not null) _arduinoUploadMenuItem.Enabled = hasArduinoProject;
+            if (_arduinoProjectActionsMenu is not null) _arduinoProjectActionsMenu.Enabled = hasArduinoProject;
         };
     }
 
@@ -141,9 +151,6 @@ public sealed class MdiMainForm : Form
         var tools = new ToolStripMenuItem("&Tools");
         tools.DropDownItems.Add(CreateMenu("Background Tasks", (_, _) => OpenTaskManager()));
         tools.DropDownItems.Add(new ToolStripSeparator());
-        tools.DropDownItems.Add(CreateMenu("Check Connected Arduino Boards...", (_, _) => OpenConnectedArduinoBoards()));
-        tools.DropDownItems.Add(CreateMenu("Arduino Board Manager...", (_, _) => OpenArduinoBoardManager()));
-        tools.DropDownItems.Add(new ToolStripSeparator());
         tools.DropDownItems.Add(CreateMenu("AI Providers & Models", (_, _) => OpenProviderSettings()));
         tools.DropDownItems.Add(CreateMenu("Compiler & Language Settings", (_, _) => OpenCompilerSettings()));
         tools.DropDownItems.Add(new ToolStripSeparator());
@@ -158,6 +165,32 @@ public sealed class MdiMainForm : Form
         _basicMenu.DropDownItems.Add(CreateMenu("View Generated C", (_, _) => ActiveKatjeCompilerDocument()?.ShowGeneratedC()));
         _basicMenu.DropDownItems.Add(CreateMenu("Step Interpreter (F10)", (_, _) => ActiveKatjeCompilerDocument()?.StepInterpreter(), Keys.F10));
         _basicMenu.DropDownItems.Add(CreateMenu("Compile (F7)", (_, _) => ActiveKatjeCompilerDocument()?.CompileAsync(), Keys.F7));
+        var arduino = new ToolStripMenuItem("&Arduino");
+        arduino.DropDownItems.Add(CreateMenu("New Arduino Board Project...", (_, _) => OpenArduinoProjectCreator()));
+        arduino.DropDownItems.Add(CreateMenu("Open Arduino Board Project...", (_, _) => OpenArduinoProjectPicker()));
+        arduino.DropDownItems.Add(new ToolStripSeparator());
+        arduino.DropDownItems.Add(CreateMenu("Board Manager...", (_, _) => OpenArduinoBoardManager()));
+        arduino.DropDownItems.Add(CreateMenu("Check Connected Boards...", (_, _) => OpenConnectedArduinoBoards()));
+        arduino.DropDownItems.Add(CreateMenu("Serial Port Listener...", (_, _) => OpenArduinoSerialListener()));
+        arduino.DropDownItems.Add(new ToolStripSeparator());
+        _arduinoCompileMenuItem = CreateMenu("Compile active Arduino project (F7)", (_, _) => CompileActiveArduinoProject(), Keys.F7);
+        _arduinoCompileMenuItem.Enabled = false;
+        _arduinoGenerateMenuItem = CreateMenu("Generate combined C/C++ code", (_, _) => GenerateActiveArduinoCode());
+        _arduinoGenerateMenuItem.Enabled = false;
+        _arduinoUploadMenuItem = CreateMenu("Upload active Arduino project...", (_, _) => UploadActiveArduinoProject());
+        _arduinoUploadMenuItem.Enabled = false;
+        arduino.DropDownItems.AddRange([_arduinoCompileMenuItem, _arduinoGenerateMenuItem, _arduinoUploadMenuItem]);
+        arduino.DropDownItems.Add(new ToolStripSeparator());
+        _arduinoProjectActionsMenu = new ToolStripMenuItem("Active Project Actions");
+        _arduinoProjectActionsMenu.DropDownItems.Add(CreateMenu("Save project", (_, _) => SaveActiveSource(), Keys.Control | Keys.S));
+        _arduinoProjectActionsMenu.DropDownItems.Add(CreateMenu("Add C source section...", (_, _) => AddArduinoSourceSection()));
+        _arduinoProjectActionsMenu.DropDownItems.Add(CreateMenu("Detect connected boards and ports", (_, _) => RefreshArduinoPorts()));
+        _arduinoProjectActionsMenu.DropDownItems.Add(CreateMenu("Install selected board core", (_, _) => InstallArduinoCore()));
+        _arduinoProjectActionsMenu.DropDownItems.Add(CreateMenu("Install Arduino library...", (_, _) => InstallArduinoLibrary()));
+        _arduinoProjectActionsMenu.DropDownItems.Add(CreateMenu("Start serial monitor", (_, _) => StartArduinoSerialMonitor()));
+        _arduinoProjectActionsMenu.DropDownItems.Add(CreateMenu("Stop serial monitor", (_, _) => StopArduinoSerialMonitor()));
+        _arduinoProjectActionsMenu.Enabled = false;
+        arduino.DropDownItems.Add(_arduinoProjectActionsMenu);
         var browser = new ToolStripMenuItem("&Browse");
         browser.DropDownItems.Add(CreateMenu("Open Folder Browser", (_, _) => OpenFolderBrowser()));
         browser.DropDownItems.Add(CreateMenu("Open File Browser (user folder)", (_, _) => OpenFileBrowser(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))));
@@ -223,7 +256,7 @@ public sealed class MdiMainForm : Form
         help.DropDownItems.Add(new ToolStripSeparator());
         help.DropDownItems.Add(CreateMenu("About KatjeCompiler", (_, _) => OpenManual()));
         var menu = new MenuStrip { MdiWindowListItem = windows };
-        menu.Items.AddRange([file, edit, view, _basicMenu, browser, ai, tools, windows, help]);
+        menu.Items.AddRange([file, edit, view, _basicMenu, arduino, browser, ai, tools, windows, help]);
         return menu;
     }
 
@@ -291,9 +324,10 @@ public sealed class MdiMainForm : Form
         document.Activate();
     }
 
-    private void OpenArduinoProjectCreator()
+    private void OpenArduinoProjectCreator(bool showExistingProjects = false)
     {
-        var document = new ArduinoProjectCreatorDocument(_compilerSettings, _aiTasks, _dataDirectory, OpenArduinoProject, Report) { MdiParent = this };
+        var document = new ArduinoProjectCreatorDocument(_compilerSettings, _aiTasks, _dataDirectory, OpenArduinoProject,
+            Report, _arduinoBoardCache, showExistingProjects) { MdiParent = this };
         _layout.RestoreAndTrack(document, $"NewArduinoProject:{Guid.NewGuid():N}", sharedSizeKey: nameof(ArduinoProjectCreatorDocument));
         document.Show();
         document.Activate();
@@ -305,15 +339,59 @@ public sealed class MdiMainForm : Form
     private void OpenArduinoBoardManager() => OpenSingleton<ArduinoBoardManagerDocument>(
         () => new ArduinoBoardManagerDocument(new ArduinoBoardManagerService(_dataDirectory), _aiTasks, Report));
 
-    private void OpenArduinoProjectPicker()
+    private void OpenArduinoProjectPicker() => OpenArduinoProjectCreator(showExistingProjects: true);
+
+    private void OpenArduinoSerialListener()
     {
-        using var picker = new OpenFileDialog
-        {
-            Title = "Open Arduino Board Project",
-            Filter = "Arduino project configuration (arduino-project.json)|arduino-project.json",
-            CheckFileExists = true
-        };
-        if (picker.ShowDialog(this) == DialogResult.OK) OpenArduinoProject(Path.GetDirectoryName(picker.FileName)!);
+        var document = new ArduinoSerialListenerDocument(_compilerSettings, _aiTasks, _dataDirectory, Report) { MdiParent = this };
+        _layout.RestoreAndTrack(document, $"ArduinoSerialListener:{Guid.NewGuid():N}", sharedSizeKey: nameof(ArduinoSerialListenerDocument));
+        document.Show();
+        document.Activate();
+    }
+
+    private void CompileActiveArduinoProject()
+    {
+        if (ActiveMdiChild is ArduinoProjectDocument document) _ = document.CompileProgram();
+    }
+
+    private void GenerateActiveArduinoCode()
+    {
+        if (ActiveMdiChild is ArduinoProjectDocument document) _ = document.GenerateSharedCodeProgram();
+    }
+
+    private void UploadActiveArduinoProject()
+    {
+        if (ActiveMdiChild is ArduinoProjectDocument document) _ = document.UploadProgram();
+    }
+
+    private void AddArduinoSourceSection()
+    {
+        if (ActiveMdiChild is ArduinoProjectDocument document) _ = document.AddSourceSectionProgram();
+    }
+
+    private void RefreshArduinoPorts()
+    {
+        if (ActiveMdiChild is ArduinoProjectDocument document) _ = document.RefreshConnectedBoardsProgram();
+    }
+
+    private void InstallArduinoCore()
+    {
+        if (ActiveMdiChild is ArduinoProjectDocument document) _ = document.InstallBoardCoreProgram();
+    }
+
+    private void InstallArduinoLibrary()
+    {
+        if (ActiveMdiChild is ArduinoProjectDocument document) _ = document.InstallLibraryProgram();
+    }
+
+    private void StartArduinoSerialMonitor()
+    {
+        if (ActiveMdiChild is ArduinoProjectDocument document) _ = document.StartSerialMonitorProgram();
+    }
+
+    private void StopArduinoSerialMonitor()
+    {
+        if (ActiveMdiChild is ArduinoProjectDocument document) document.StopSerialMonitorProgram();
     }
 
     private void OpenArduinoProject(string projectDirectory)
@@ -322,7 +400,8 @@ public sealed class MdiMainForm : Form
         ArduinoProjectDocument? existing = MdiChildren.OfType<ArduinoProjectDocument>()
             .FirstOrDefault(document => string.Equals(document.ProjectDirectory, fullDirectory, StringComparison.OrdinalIgnoreCase));
         if (existing is not null) { existing.Activate(); return; }
-        var document = new ArduinoProjectDocument(fullDirectory, _compilerSettings, _aiTasks, _dataDirectory, Report) { MdiParent = this };
+        var document = new ArduinoProjectDocument(fullDirectory, _compilerSettings, _aiTasks, _providerVault, _catalog,
+            _dataDirectory, _arduinoBoardCache, Report, OpenProjectFile) { MdiParent = this };
         _layout.RestoreAndTrack(document, $"ArduinoProject:{Guid.NewGuid():N}", sharedSizeKey: nameof(ArduinoProjectDocument));
         TrackSourceDocument(document);
         document.Show();
@@ -467,7 +546,8 @@ public sealed class MdiMainForm : Form
             : Report;
         if (ArduinoProjectWorkspaceService.TryFindProjectDirectory(fullPath, out string arduinoProjectDirectory))
         {
-            var arduinoDocument = new ArduinoProjectDocument(arduinoProjectDirectory, _compilerSettings, _aiTasks, _dataDirectory, report) { MdiParent = this };
+            var arduinoDocument = new ArduinoProjectDocument(arduinoProjectDirectory, _compilerSettings, _aiTasks, _providerVault, _catalog,
+                _dataDirectory, _arduinoBoardCache, report, OpenProjectFile) { MdiParent = this };
             restoringDocument = arduinoDocument;
             _layout.RestoreAndTrack(arduinoDocument, $"ArduinoProject:{Guid.NewGuid():N}", sharedSizeKey: nameof(ArduinoProjectDocument));
             TrackSourceDocument(arduinoDocument);

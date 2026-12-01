@@ -409,7 +409,9 @@ public sealed class SourceCodeDocument : Form
         if (string.IsNullOrWhiteSpace(sourcePath)) { SetStatus("Save a named project before compiling."); return false; }
         try
         {
-            SetBuildOutput($"Building {LanguageName} project...");
+            SetBuildOutput($"Building {LanguageName} project...{Environment.NewLine}");
+            if (_pages?.TabPages.Cast<TabPage>().FirstOrDefault(page => page.Text == "Output") is TabPage outputPage)
+                _pages.SelectedTab = outputPage;
             SetStatus("Queued translation and C compilation...");
             string projectName = Path.GetFileNameWithoutExtension(sourcePath);
             BuildArtifact artifact = await _tasks.Enqueue($"Build {LanguageName} project", async context =>
@@ -445,14 +447,15 @@ public sealed class SourceCodeDocument : Form
                 string objectPath = Path.Combine(projectDirectory, "obj", projectName + (useWsl ? ".o" : ".obj"));
                 context.AddMessage("System", $"{_languageCore.Name} core produced C11; compiling for {project.TargetPlatform} with {compiler.Executable}.");
                 bool usesGraphics = generatedC.Contains("#include <SDL2/SDL.h>", StringComparison.Ordinal);
-                ClangCompilationResult compilation = await compiler.CompileAsync(cPath, output, usesGraphics, context.CancellationToken, objectPath, usesSqlite).ConfigureAwait(false);
+                ClangCompilationResult compilation = await compiler.CompileAsync(cPath, output, usesGraphics, context.CancellationToken, objectPath, usesSqlite,
+                    outputReceived: StreamCompilerOutput).ConfigureAwait(false);
                 ClangCompilationResult? assembly = null;
                 string assemblyPath = Path.ChangeExtension(cPath, ".s");
                 if (compilation.Succeeded && !compiler.UsesMsvc)
                 {
                     context.AddMessage("System", $"Generating Clang assembly output: {assemblyPath}");
                     assembly = await compiler.GenerateAssemblyAsync(cPath, assemblyPath, usesGraphics,
-                        context.CancellationToken, usesSqlite).ConfigureAwait(false);
+                        context.CancellationToken, usesSqlite, StreamCompilerOutput).ConfigureAwait(false);
                     context.AddMessage(assembly.Succeeded ? "System" : "Error", assembly.Succeeded
                         ? $"Assembly generated: {assemblyPath}{(usesSqlite ? $" and {Path.ChangeExtension(assemblyPath, ".sqlite.s")}" : string.Empty)}"
                         : $"Assembly generation failed with exit code {assembly.ExitCode}. {assembly.StandardError}");
@@ -830,6 +833,20 @@ public sealed class SourceCodeDocument : Form
         _output.Select(0, 0);
         if (diagnostics.Count > 0 && _pages is not null)
             _pages.SelectedTab = _pages.TabPages.Cast<TabPage>().FirstOrDefault(page => page.Text == "Output") ?? _pages.SelectedTab;
+    }
+
+    private void StreamCompilerOutput(string text)
+    {
+        if (IsDisposed || Disposing) return;
+        if (InvokeRequired)
+        {
+            try { Invoke(() => StreamCompilerOutput(text)); }
+            catch (InvalidOperationException) when (IsDisposed || Disposing) { }
+            return;
+        }
+        _output.AppendText(text);
+        _output.SelectionStart = _output.TextLength;
+        _output.ScrollToCaret();
     }
 
     private void CopyBuildOutput()

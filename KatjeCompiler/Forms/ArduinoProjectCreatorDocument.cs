@@ -6,8 +6,13 @@ public sealed class ArduinoProjectCreatorDocument : Form
     private readonly AiTaskQueueService _tasks;
     private readonly ArduinoProjectWorkspaceService _workspace;
     private readonly ArduinoBoardManagerService _boardCatalog;
+    private readonly ArduinoBoardListCache _boardCache;
     private readonly Action<string> _openProject;
     private readonly Action<Exception, string> _report;
+    private readonly bool _showExistingProjects;
+    private readonly TreeView _existingProjects = new() { Dock = DockStyle.Fill, HideSelection = false };
+    private readonly Label _workspaceRoot = new() { AutoSize = true };
+    private readonly Button _openSelectedProject = new() { Text = "Open selected project", AutoSize = true };
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ArduinoProjectExamplesService _examples = new();
     private readonly ListBox _exampleList = new() { Dock = DockStyle.Fill, IntegralHeight = false, DisplayMember = nameof(ArduinoProjectExample.Name) };
@@ -16,9 +21,6 @@ public sealed class ArduinoProjectCreatorDocument : Form
     private readonly TextBox _name = new() { Dock = DockStyle.Top, PlaceholderText = "Project name" };
     private readonly ComboBox _board = new() { Width = 560, DropDownWidth = 760, DropDownStyle = ComboBoxStyle.DropDownList, DisplayMember = nameof(ArduinoBoard.DisplayName) };
     private readonly Button _refreshBoards = new() { Text = "Refresh boards", AutoSize = true };
-    private readonly TextBox _fqbn = new() { Dock = DockStyle.Top, PlaceholderText = "Board FQBN (for example rp2040:rp2040:rpipico)" };
-    private readonly TextBox _boardName = new() { Dock = DockStyle.Top, PlaceholderText = "Board display name" };
-    private readonly TextBox _package = new() { Dock = DockStyle.Top, PlaceholderText = "Board package ID, e.g. rp2040:rp2040" };
     private readonly ToolStripStatusLabel _status = new("Choose the board FQBN for this project") { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
     private ArduinoProjectExample? _selectedExample;
     private ArduinoProjectExample? _exampleForNewProject;
@@ -26,56 +28,62 @@ public sealed class ArduinoProjectCreatorDocument : Form
     private Button? _useExample;
 
     public ArduinoProjectCreatorDocument(BasicCompilerSettingsService settings, AiTaskQueueService tasks,
-        string applicationDataDirectory, Action<string> openProject, Action<Exception, string> report)
+        string applicationDataDirectory, Action<string> openProject, Action<Exception, string> report,
+        ArduinoBoardListCache boardCache, bool showExistingProjects = false)
     {
         _settings = settings;
         _tasks = tasks;
         _workspace = new ArduinoProjectWorkspaceService(applicationDataDirectory);
         _boardCatalog = new ArduinoBoardManagerService(applicationDataDirectory);
+        _boardCache = boardCache;
         _openProject = openProject;
         _report = report;
+        _showExistingProjects = showExistingProjects;
         Text = "New Arduino Board Project";
         Width = 980;
         Height = 700;
         MinimumSize = new Size(760, 560);
 
-        _board.SelectedIndexChanged += (_, _) =>
-        {
-            if (_board.SelectedItem is ArduinoBoard selected)
-            {
-                _fqbn.Text = selected.Fqbn;
-                _boardName.Text = selected.Name;
-                string[] parts = selected.Fqbn.Split(':');
-                _package.Text = parts.Length >= 2 ? $"{parts[0]}:{parts[1]}" : string.Empty;
-            }
-        };
-        _refreshBoards.Click += async (_, _) => await LoadBoardsAsync();
+        _refreshBoards.Click += async (_, _) => await LoadBoardsAsync(refresh: true);
 
         _pages = new TabControl { Dock = DockStyle.Fill };
         TabControl pages = _pages;
         var projectPage = new TabPage("New Project");
-        var layout = new TableLayoutPanel { Dock = DockStyle.Top, Padding = new Padding(16), ColumnCount = 1, RowCount = 11, AutoSize = true };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Top, Padding = new Padding(16), ColumnCount = 1, RowCount = 8, AutoSize = true };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(new Label { Text = "Project name", AutoSize = true });
         layout.Controls.Add(_name);
-        layout.Controls.Add(new Label { Text = "Boards from installed packages and the application catalog", AutoSize = true, Margin = new Padding(3, 10, 3, 3) });
+        layout.Controls.Add(new Label { Text = "Select a board by name; its FQBN and core are managed from the board definition.", AutoSize = true, Margin = new Padding(3, 10, 3, 3) });
         var boardRow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };
         boardRow.Controls.Add(_board);
         boardRow.Controls.Add(_refreshBoards);
-        layout.Controls.Add(boardRow);
-        layout.Controls.Add(new Label { Text = "Board FQBN (editable; enter one manually if it is not listed)", AutoSize = true, Margin = new Padding(3, 10, 3, 3) });
-        layout.Controls.Add(_fqbn);
-        layout.Controls.Add(_boardName);
-        var packageRow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };
-        packageRow.Controls.Add(_package);
-        var installCore = new Button { Text = "Install board package", AutoSize = true };
+        var installCore = new Button { Text = "Install selected board core", AutoSize = true };
         installCore.Click += async (_, _) => await InstallCoreAsync();
-        packageRow.Controls.Add(installCore);
-        layout.Controls.Add(packageRow);
+        boardRow.Controls.Add(installCore);
+        layout.Controls.Add(boardRow);
         var create = new Button { Text = "Create Arduino Project", AutoSize = true, Anchor = AnchorStyles.Right };
         create.Click += async (_, _) => await CreateProjectAsync(_exampleForNewProject);
         layout.Controls.Add(create);
         projectPage.Controls.Add(layout);
+
+        var existingPage = new TabPage("Open Existing Project");
+        var existingLayout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 3 };
+        existingLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        existingLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        existingLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        existingLayout.Controls.Add(_workspaceRoot, 0, 0);
+        existingLayout.Controls.Add(_existingProjects, 0, 1);
+        var existingButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft };
+        var refreshProjects = new Button { Text = "Refresh projects", AutoSize = true };
+        refreshProjects.Click += async (_, _) => await LoadExistingProjectsAsync();
+        _openSelectedProject.Click += (_, _) => OpenSelectedProject();
+        existingButtons.Controls.AddRange([_openSelectedProject, refreshProjects]);
+        existingLayout.Controls.Add(existingButtons, 0, 2);
+        existingPage.Controls.Add(existingLayout);
+        _existingProjects.NodeMouseDoubleClick += (_, args) =>
+        {
+            if (args.Node?.Tag is string) { _existingProjects.SelectedNode = args.Node; OpenSelectedProject(); }
+        };
 
         var examplesPage = new TabPage("Examples");
         var examplesLayout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 2, RowCount = 2 };
@@ -105,7 +113,7 @@ public sealed class ArduinoProjectCreatorDocument : Form
         foreach (ArduinoProjectExample example in _examples.ListExamples()) _exampleList.Items.Add(example);
         _exampleList.SelectedIndexChanged += (_, _) => SelectExample(openExample);
         if (_exampleList.Items.Count > 0) _exampleList.SelectedIndex = 0;
-        pages.TabPages.AddRange([projectPage, examplesPage]);
+        pages.TabPages.AddRange([projectPage, examplesPage, existingPage]);
 
         var status = new StatusStrip();
         status.Items.Add(_status);
@@ -114,48 +122,53 @@ public sealed class ArduinoProjectCreatorDocument : Form
         AcceptButton = create;
         FormClosing += (_, _) => _lifetime.Cancel();
         FormClosed += (_, _) => _lifetime.Dispose();
-        Shown += async (_, _) => await LoadBoardsAsync();
+        Shown += async (_, _) =>
+        {
+            await LoadBoardsAsync();
+            if (_showExistingProjects)
+            {
+                pages.SelectedTab = existingPage;
+                await LoadExistingProjectsAsync();
+            }
+        };
     }
 
-    private async Task LoadBoardsAsync()
+    private async Task LoadBoardsAsync(bool refresh = false)
     {
         string? selectedFqbn = (_board.SelectedItem as ArduinoBoard)?.Fqbn;
         _refreshBoards.Enabled = false;
-        _status.Text = "Loading installed and application-managed board choices...";
+        _status.Text = refresh ? "Refreshing installed board definitions..." : "Loading board choices...";
         try
         {
-            (IReadOnlyList<ArduinoBoard> Boards, bool CliAvailable) result = await _tasks.Enqueue("Load Arduino board definitions", async context =>
+            (IReadOnlyList<ArduinoBoard> Boards, bool CliAvailable) result = await _tasks.Enqueue("Load Arduino board choices", async context =>
             {
                 IReadOnlyList<ArduinoManagedBoard> managedBoards = await _boardCatalog.LoadAsync(context.CancellationToken).ConfigureAwait(false);
                 BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
                 string? cliPath = _workspace.FindArduinoCli(settings);
                 IReadOnlyList<ArduinoBoard> installedBoards = cliPath is null
                     ? []
-                    : await ArduinoProjectWorkspaceService.ListBoardsAsync(cliPath, context.CancellationToken).ConfigureAwait(false);
-                ArduinoBoard[] combined = installedBoards
-                    .Concat(managedBoards.Select(board => new ArduinoBoard(board.Fqbn, board.Name)))
-                    .GroupBy(board => board.Fqbn, StringComparer.OrdinalIgnoreCase)
-                    .Select(group => group.First())
-                    .OrderBy(board => board.Name, StringComparer.OrdinalIgnoreCase)
-                    .ToArray();
+                    : await _boardCache.LoadInstalledBoardsAsync(cliPath, refresh, context.CancellationToken).ConfigureAwait(false);
+                ArduinoManagedBoard[] exampleBoards = _examples.ListExamples()
+                    .Select(example => new ArduinoManagedBoard(example.BoardName, example.BoardFqbn, "Other Boards")).ToArray();
+                ArduinoBoard[] combined = ArduinoBoardListCache.Combine(installedBoards, managedBoards.Concat(exampleBoards).ToArray()).ToArray();
                 return (combined, cliPath is not null);
             }, _lifetime.Token);
-            IReadOnlyList<ArduinoBoard> boards = result.Boards;
             _board.BeginUpdate();
             _board.Items.Clear();
-            _board.Items.AddRange(boards.Cast<object>().ToArray());
+            _board.Items.AddRange(result.Boards.Cast<object>().ToArray());
             _board.EndUpdate();
             if (!string.IsNullOrWhiteSpace(selectedFqbn))
-                _board.SelectedItem = boards.FirstOrDefault(board => board.Fqbn.Equals(selectedFqbn, StringComparison.OrdinalIgnoreCase));
+                _board.SelectedItem = result.Boards.FirstOrDefault(board => board.Fqbn.Equals(selectedFqbn, StringComparison.OrdinalIgnoreCase));
+            if (_board.SelectedIndex < 0 && result.Boards.Count > 0) _board.SelectedIndex = 0;
             _status.Text = result.CliAvailable
-                ? $"Loaded {boards.Count} board choice(s) from installed packages and the application catalog."
-                : $"Arduino CLI was not found; loaded {boards.Count} board choice(s) from the application catalog. Install a matching core to compile.";
+                ? $"Loaded {result.Boards.Count} board choices. Installed definitions are cached until Refresh boards is used."
+                : $"Arduino CLI was not found; loaded {result.Boards.Count} application and example choices. A matching core is required to compile.";
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception exception)
         {
-            _status.Text = "Could not load Arduino board definitions; enter an FQBN manually or retry.";
-            _report(exception, "Load Arduino board definitions");
+            _status.Text = "Could not load Arduino board choices; retry or check the Arduino CLI installation.";
+            _report(exception, "Load Arduino board choices");
         }
         finally
         {
@@ -185,10 +198,6 @@ public sealed class ArduinoProjectCreatorDocument : Form
         _exampleForNewProject = _selectedExample;
         if (string.IsNullOrWhiteSpace(_name.Text) || _name.Text.StartsWith("Example-", StringComparison.OrdinalIgnoreCase))
             _name.Text = _selectedExample.SuggestedProjectName;
-        _fqbn.Text = _selectedExample.BoardFqbn;
-        _boardName.Text = _selectedExample.BoardName;
-        string[] package = _selectedExample.BoardFqbn.Split(':');
-        _package.Text = package.Length >= 2 ? $"{package[0]}:{package[1]}" : string.Empty;
         _board.SelectedItem = _board.Items.Cast<ArduinoBoard>()
             .FirstOrDefault(board => board.Fqbn.Equals(_selectedExample.BoardFqbn, StringComparison.OrdinalIgnoreCase));
         _pages.SelectedIndex = 0;
@@ -230,13 +239,18 @@ public sealed class ArduinoProjectCreatorDocument : Form
         string projectName;
         try { projectName = BasicProjectWorkspaceService.ValidateProjectName(_name.Text); }
         catch (ArgumentException exception) { _status.Text = exception.Message; return; }
-        string fqbn = _fqbn.Text.Trim();
-        if (example is not null && !example.BoardFqbn.Equals(fqbn, StringComparison.OrdinalIgnoreCase))
+        if (_board.SelectedItem is not ArduinoBoard selectedBoard)
         {
-            _status.Text = $"The selected example targets {example.BoardFqbn}. Re-select the example board or create a blank project for {fqbn}.";
+            _status.Text = "Select a board from the dropdown first.";
             return;
         }
-        string boardName = string.IsNullOrWhiteSpace(_boardName.Text) ? fqbn : _boardName.Text.Trim();
+        string fqbn = selectedBoard.Fqbn;
+        string boardName = selectedBoard.Name;
+        if (example is not null && !example.BoardFqbn.Equals(fqbn, StringComparison.OrdinalIgnoreCase))
+        {
+            _status.Text = $"The selected example targets {example.BoardFqbn}. Select that board or create a blank project.";
+            return;
+        }
         try
         {
             _status.Text = "Creating Arduino project...";
@@ -258,10 +272,58 @@ public sealed class ArduinoProjectCreatorDocument : Form
         }
     }
 
+    private async Task LoadExistingProjectsAsync()
+    {
+        try
+        {
+            _status.Text = "Loading Arduino projects from the workspace...";
+            (string Root, IReadOnlyList<string> Projects) result = await _tasks.Enqueue("Find Arduino projects", async context =>
+            {
+                BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
+                string root = ArduinoProjectWorkspaceService.GetArduinoDirectory(settings);
+                if (!Directory.Exists(root)) return (root, (IReadOnlyList<string>)[]);
+                string[] projects = await Task.Run(() => Directory.EnumerateDirectories(root, "*", SearchOption.TopDirectoryOnly)
+                    .Where(directory => File.Exists(ArduinoProjectWorkspaceService.GetConfigurationPath(directory)))
+                    .OrderBy(directory => Path.GetFileName(directory), StringComparer.OrdinalIgnoreCase).ToArray(), context.CancellationToken)
+                    .ConfigureAwait(false);
+                return (root, (IReadOnlyList<string>)projects);
+            }, _lifetime.Token);
+            _workspaceRoot.Text = $"Arduino workspace: {result.Root}";
+            _existingProjects.BeginUpdate();
+            _existingProjects.Nodes.Clear();
+            TreeNode rootNode = _existingProjects.Nodes.Add(result.Root);
+            foreach (string project in result.Projects)
+                rootNode.Nodes.Add(new TreeNode(Path.GetFileName(project)) { Tag = project });
+            rootNode.Expand();
+            _existingProjects.EndUpdate();
+            _status.Text = result.Projects.Count == 0 ? $"No Arduino projects found under {result.Root}." : $"Found {result.Projects.Count} Arduino project(s). Select one to open.";
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            _status.Text = "Arduino projects could not be loaded.";
+            _report(exception, "Find Arduino projects");
+        }
+    }
+
+    private void OpenSelectedProject()
+    {
+        if (_existingProjects.SelectedNode?.Tag is not string projectDirectory)
+        {
+            _status.Text = "Select an Arduino project first.";
+            return;
+        }
+        _openProject(projectDirectory);
+        Close();
+    }
+
     private async Task InstallCoreAsync()
     {
-        string packageId = _package.Text.Trim();
-        if (string.IsNullOrWhiteSpace(packageId)) { _status.Text = "Enter a board package ID first."; return; }
+        if (_board.SelectedItem is not ArduinoBoard selectedBoard)
+        { _status.Text = "Select a board from the dropdown first."; return; }
+        string[] fqbnParts = selectedBoard.Fqbn.Split(':');
+        if (fqbnParts.Length < 2) { _status.Text = "The selected board does not have a valid package definition."; return; }
+        string packageId = $"{fqbnParts[0]}:{fqbnParts[1]}";
         try
         {
             _status.Text = $"Installing board package {packageId}...";
@@ -273,8 +335,10 @@ public sealed class ArduinoProjectCreatorDocument : Form
                 ArduinoCliResult result = await ArduinoProjectWorkspaceService.InstallCoreAsync(cliPath, packageId, context.CancellationToken).ConfigureAwait(false);
                 return result.CombinedOutput;
             }, _lifetime.Token);
+            _boardCache.Invalidate();
             _status.Text = $"Board package installed: {packageId}";
             if (!string.IsNullOrWhiteSpace(output)) Log.Information("Arduino core installation output: {Output}", output);
+            await LoadBoardsAsync(refresh: true);
         }
         catch (OperationCanceledException) { _status.Text = "Board package installation cancelled."; }
         catch (Exception exception)

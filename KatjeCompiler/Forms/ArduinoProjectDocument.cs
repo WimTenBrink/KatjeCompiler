@@ -4,8 +4,14 @@ public sealed class ArduinoProjectDocument : Form
 {
     private readonly BasicCompilerSettingsService _settings;
     private readonly AiTaskQueueService _tasks;
+    private readonly AiProviderVaultService _providerVault;
+    private readonly AiModelCatalogService _modelCatalog;
     private readonly ArduinoProjectWorkspaceService _workspace;
+    private readonly ArduinoBoardManagerService _boardCatalog;
+    private readonly ArduinoBoardListCache _boardCache;
     private readonly Action<Exception, string> _report;
+    private readonly ProjectFilesPage _projectFiles;
+    private readonly ArduinoProjectHelpPage _helpPage;
     private readonly string _projectDirectory;
     private readonly string _projectName;
     private readonly CancellationTokenSource _lifetime = new();
@@ -16,10 +22,16 @@ public sealed class ArduinoProjectDocument : Form
     private readonly ComboBox _baud = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 100 };
     private readonly TextBox _serialSend = new() { Width = 260, PlaceholderText = "Text to send" };
     private readonly RichTextBox _serialLog = new() { Dock = DockStyle.Fill, ReadOnly = true, WordWrap = true, Font = new Font("Consolas", 9F) };
-    private readonly RichTextBox _output = new() { Dock = DockStyle.Fill, ReadOnly = true, WordWrap = true, Font = new Font("Consolas", 9F) };
+    private readonly RichTextBox _output = new() { Dock = DockStyle.Fill, ReadOnly = true, WordWrap = false, ScrollBars = RichTextBoxScrollBars.Both, Font = new Font("Consolas", 11F) };
+    private readonly RichTextBox _assemblyOutput = new() { Dock = DockStyle.Fill, ReadOnly = true, WordWrap = false, ScrollBars = RichTextBoxScrollBars.Both, Font = new Font("Consolas", 10F) };
     private readonly FastColoredTextBox _combined = new() { Dock = DockStyle.Fill, ReadOnly = true, WordWrap = false, ShowLineNumbers = true, Font = new Font("Consolas", 10F) };
-    private readonly TextBox _fqbn = new() { Width = 260 };
-    private readonly TextBox _boardName = new() { Width = 220 };
+    private readonly TabControl _pages = new() { Dock = DockStyle.Fill };
+    private readonly ToolStripButton _saveCommand = new("Save");
+    private readonly ToolStripButton _compileCommand = new("Compile (F7)");
+    private readonly ToolStripButton _uploadCommand = new("Upload");
+    private readonly ToolStripButton _generateCommand = new("Generate combined code");
+    private int _operationActive;
+    private bool _loadingBoardChoices;
     private readonly ToolStripStatusLabel _status = new("Loading Arduino project...") { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly ToolStripStatusLabel _pathStatus = new();
     private readonly ComboBox _simKind = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110 };
@@ -32,6 +44,7 @@ public sealed class ArduinoProjectDocument : Form
     private bool _dirty;
     private bool _allowCloseAfterSave;
     private ArduinoProjectConfiguration? _configuration;
+    private sealed record ArduinoBuildArtifact(ArduinoCliResult Result, string CombinedSource, ArduinoAssemblyResult? Assembly);
 
     public string? SourcePath => Path.Combine(_projectDirectory, "src", "setup.c");
     public Task SourceReady { get; private set; } = Task.CompletedTask;
@@ -39,14 +52,21 @@ public sealed class ArduinoProjectDocument : Form
     public event Action<string?>? SourcePathChanged;
 
     public ArduinoProjectDocument(string projectDirectory, BasicCompilerSettingsService settings, AiTaskQueueService tasks,
-        string applicationDataDirectory, Action<Exception, string> report)
+        AiProviderVaultService providerVault, AiModelCatalogService modelCatalog, string applicationDataDirectory,
+        ArduinoBoardListCache boardCache, Action<Exception, string> report, Action<string> openProjectFile)
     {
         _projectDirectory = Path.GetFullPath(projectDirectory);
         _projectName = Path.GetFileName(_projectDirectory);
         _settings = settings;
         _tasks = tasks;
+        _providerVault = providerVault;
+        _modelCatalog = modelCatalog;
         _workspace = new ArduinoProjectWorkspaceService(applicationDataDirectory);
+        _boardCatalog = new ArduinoBoardManagerService(applicationDataDirectory);
+        _boardCache = boardCache;
         _report = report;
+        _projectFiles = new ProjectFilesPage(_tasks, _ => Task.FromResult(_projectDirectory), openProjectFile, _report);
+        _helpPage = new ArduinoProjectHelpPage(_tasks, _lifetime.Token);
         Text = $"{_projectName} — Arduino Board Project";
         Width = 1260;
         Height = 880;
@@ -70,12 +90,26 @@ public sealed class ArduinoProjectDocument : Form
         FormClosed += (_, _) =>
         {
             _lifetime.Cancel();
+            _projectFiles.Dispose();
             _lifetime.Dispose();
         };
     }
 
-    public void SaveProgram() => _ = SaveProjectAsync();
+    public void SaveProgram()
+    {
+        if (Volatile.Read(ref _operationActive) != 0) { SetStatus("Save is unavailable while an Arduino build or upload is running."); return; }
+        _ = SaveProjectAsync();
+    }
+
     public Task<bool> CompileProgram() => CompileAsync();
+    public Task GenerateSharedCodeProgram() => GenerateSharedCodeAsync();
+    public Task UploadProgram() => UploadAsync();
+    public Task RefreshConnectedBoardsProgram() => RefreshPortsAsync();
+    public Task InstallBoardCoreProgram() => InstallCoreAsync();
+    public Task InstallLibraryProgram() => InstallLibraryAsync();
+    public Task AddSourceSectionProgram() => AddSectionAsync();
+    public Task StartSerialMonitorProgram() => StartMonitorAsync();
+    public void StopSerialMonitorProgram() => StopMonitor();
 
     private void BuildLayout()
     {
@@ -86,53 +120,82 @@ public sealed class ArduinoProjectDocument : Form
         _simDirection.Items.AddRange(["Send", "Receive"]);
         _simDirection.SelectedIndex = 0;
 
-        var pages = new TabControl { Dock = DockStyle.Fill };
+        var pages = _pages;
         var sourcePage = new TabPage("C Sections");
         sourcePage.Controls.Add(_sourceTabs);
-        var generatedPage = new TabPage("Combined Sketch");
-        generatedPage.Controls.Add(_combined);
+        var generatedPage = new TabPage("Generated Combined Code");
+        var generatedLayout = new Panel { Dock = DockStyle.Fill };
+        var generatedInfo = new Label
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Padding = new Padding(6),
+            Text = "The IDE saves the .c sections, concatenates setup.c then main.c then other sections, writes a combined .generated.c file, and stages the same source as an .ino sketch. Arduino CLI then compiles that sketch using the selected board's core toolchain (Arduino APIs are generally C++)."
+        };
+        generatedLayout.Controls.Add(_combined);
+        generatedLayout.Controls.Add(generatedInfo);
+        generatedPage.Controls.Add(generatedLayout);
         var buildPage = new TabPage("Build Output");
-        buildPage.Controls.Add(_output);
+        var buildLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        buildLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        buildLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        buildLayout.Controls.Add(new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Padding = new Padding(6),
+            Text = "Compile invokes Arduino CLI for the selected board. Full CLI and compiler command lines, live compiler output, and linker diagnostics appear below. Successful builds also generate the sketch's board-specific assembly in Assembly Output."
+        }, 0, 0);
+        buildLayout.Controls.Add(_output, 0, 1);
+        buildPage.Controls.Add(buildLayout);
+        var assemblyPage = new TabPage("Assembly Output");
+        assemblyPage.Controls.Add(_assemblyOutput);
         var communicationsPage = new TabPage("Serial Monitor");
         communicationsPage.Controls.Add(BuildSerialPanel());
         var simulationPage = new TabPage("Board Simulation Log");
         simulationPage.Controls.Add(BuildSimulationPanel());
-        pages.TabPages.AddRange([sourcePage, generatedPage, buildPage, communicationsPage, simulationPage]);
+        var projectFilesPage = new TabPage("Project Files");
+        projectFilesPage.Controls.Add(_projectFiles);
+        var helpPage = _helpPage;
+        pages.TabPages.AddRange([sourcePage, generatedPage, buildPage, assemblyPage, communicationsPage, simulationPage, projectFilesPage, helpPage]);
 
         var commands = new ToolStrip { Dock = DockStyle.Top, GripStyle = ToolStripGripStyle.Hidden };
-        commands.Items.Add(new ToolStripButton("Save", null, async (_, _) => await SaveProjectAsync()) { ToolTipText = "Save all C sections and board selection" });
+        _saveCommand.ToolTipText = "Save all C sections and the selected board";
+        _saveCommand.Click += async (_, _) => await SaveProjectAsync();
+        commands.Items.Add(_saveCommand);
         commands.Items.Add(new ToolStripButton("Add C Section", null, (_, _) => _ = AddSectionAsync()) { ToolTipText = "Add another C source section to the project" });
+        commands.Items.Add(new ToolStripButton("Ask AI", null, (_, _) => OpenAiAssistant()) { ToolTipText = "Ask the configured AI provider to propose Arduino project changes" });
         commands.Items.Add(new ToolStripSeparator());
-        commands.Items.Add(new ToolStripButton("Compile (F7)", null, async (_, _) => await CompileAsync()) { ToolTipText = "Compile all C sections for the selected board" });
-        commands.Items.Add(new ToolStripButton("Upload", null, async (_, _) => await UploadAsync()) { ToolTipText = "Compile and upload to the selected connected board" });
+        _generateCommand.ToolTipText = "Generate and display the shared C/C++ sketch without compiling";
+        _generateCommand.Click += async (_, _) => await GenerateSharedCodeAsync();
+        commands.Items.Add(_generateCommand);
+        _compileCommand.ToolTipText = "Save, combine all C sections, and compile with Arduino CLI";
+        _compileCommand.Click += async (_, _) => await CompileAsync();
+        commands.Items.Add(_compileCommand);
+        _uploadCommand.ToolTipText = "Compile then upload the active board build over the selected port";
+        _uploadCommand.Click += async (_, _) => await UploadAsync();
+        commands.Items.Add(_uploadCommand);
         commands.Items.Add(new ToolStripSeparator());
         commands.Items.Add(new ToolStripButton("Detect Boards", null, async (_, _) => await RefreshPortsAsync()) { ToolTipText = "Detect connected boards and serial ports" });
         commands.Items.Add(new ToolStripButton("Install Core", null, async (_, _) => await InstallCoreAsync()) { ToolTipText = "Install a board package using Arduino CLI" });
         commands.Items.Add(new ToolStripButton("Install Library", null, async (_, _) => await InstallLibraryAsync()) { ToolTipText = "Install an Arduino library using Arduino CLI" });
 
         var boardPanel = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new Padding(4) };
-        boardPanel.Controls.Add(new Label { Text = "Installed boards:", AutoSize = true, Padding = new Padding(0, 7, 0, 0) });
+        boardPanel.Controls.Add(new Label { Text = "Target board:", AutoSize = true, Padding = new Padding(0, 7, 0, 0) });
+        _boards.Width = 560;
+        _boards.DropDownWidth = 760;
         boardPanel.Controls.Add(_boards);
-        var loadBoards = new Button { Text = "Load boards", AutoSize = true };
-        loadBoards.Click += async (_, _) => await RefreshBoardsAsync();
+        var loadBoards = new Button { Text = "Refresh boards", AutoSize = true };
+        loadBoards.Click += async (_, _) => await RefreshBoardsAsync(refresh: true);
         boardPanel.Controls.Add(loadBoards);
-        boardPanel.Controls.Add(new Label { Text = "Board:", AutoSize = true, Padding = new Padding(0, 7, 0, 0) });
-        boardPanel.Controls.Add(_boardName);
-        boardPanel.Controls.Add(new Label { Text = "FQBN:", AutoSize = true, Padding = new Padding(0, 7, 0, 0) });
-        boardPanel.Controls.Add(_fqbn);
         _boards.SelectedIndexChanged += (_, _) =>
         {
-            if (_boards.SelectedItem is ArduinoBoard board)
+            if (!_loadingBoardChoices && _boards.SelectedItem is ArduinoBoard board)
             {
-                _fqbn.Text = board.Fqbn;
-                _boardName.Text = board.Name;
+                _configuration = new ArduinoProjectConfiguration(board.Fqbn, board.Name);
+                MarkDirty();
             }
         };
-        var saveBoard = new Button { Text = "Save board", AutoSize = true };
-        saveBoard.Click += async (_, _) => await SaveProjectAsync();
-        boardPanel.Controls.Add(saveBoard);
-        _fqbn.TextChanged += (_, _) => MarkDirty();
-        _boardName.TextChanged += (_, _) => MarkDirty();
 
         var status = new StatusStrip();
         status.Items.AddRange([_status, _pathStatus]);
@@ -142,6 +205,39 @@ public sealed class ArduinoProjectDocument : Form
         layout.Controls.Add(commands);
         layout.Controls.Add(boardPanel);
         Controls.Add(layout);
+    }
+
+    private void OpenAiAssistant()
+    {
+        if (_configuration is null) { SetStatus("Wait for the Arduino project to finish loading before asking AI."); return; }
+        var assistant = new ArduinoProjectAiAssistantDocument(_providerVault, _modelCatalog, _tasks, _projectDirectory,
+            _configuration, GetCurrentSourceFiles, ApplyAiProposal, _report)
+        {
+            MdiParent = MdiParent
+        };
+        assistant.Show();
+        assistant.Activate();
+    }
+
+    private IReadOnlyDictionary<string, string> GetCurrentSourceFiles() => _editors.ToDictionary(
+        pair => Path.GetFileName(pair.Key), pair => pair.Value.Text, StringComparer.OrdinalIgnoreCase);
+
+    private bool ApplyAiProposal(IReadOnlyDictionary<string, string> proposal, IReadOnlyDictionary<string, string> sourceSnapshot)
+    {
+        IReadOnlyDictionary<string, string> currentFiles = GetCurrentSourceFiles();
+        if (currentFiles.Count != sourceSnapshot.Count || sourceSnapshot.Any(source =>
+                !currentFiles.TryGetValue(source.Key, out string? current) || !string.Equals(current, source.Value, StringComparison.Ordinal)))
+            return false;
+        if (proposal.Count != _editors.Count) return false;
+        foreach ((string path, FastColoredTextBox editor) in _editors)
+        {
+            if (!proposal.TryGetValue(Path.GetFileName(path), out string? contents)) return false;
+            editor.Text = contents;
+        }
+        _dirty = true;
+        UpdateTitle();
+        SetStatus("Approved AI proposal applied. Review and compile the project, then save to keep the changes.");
+        return true;
     }
 
     private Control BuildSerialPanel()
@@ -214,10 +310,9 @@ public sealed class ArduinoProjectDocument : Form
                     return (configuration, (IReadOnlyList<(string, string)>)sources);
                 }, _lifetime.Token);
             _configuration = loaded.Configuration;
-            _boardName.Text = loaded.Configuration.BoardName;
-            _fqbn.Text = loaded.Configuration.BoardFqbn;
             foreach ((string path, string source) in loaded.Sources) AddEditor(path, source);
             _dirty = false;
+            _ = _projectFiles.RefreshAsync(_lifetime.Token);
             _pathStatus.Text = _projectDirectory;
             UpdateTitle();
             SourcePathChanged?.Invoke(SourcePath);
@@ -302,9 +397,8 @@ public sealed class ArduinoProjectDocument : Form
     private async Task<bool> SaveProjectAsync()
     {
         if (_configuration is null) return false;
-        string fqbn = _fqbn.Text.Trim();
-        if (string.IsNullOrWhiteSpace(fqbn)) { SetStatus("Enter a board FQBN before saving."); return false; }
-        var configuration = new ArduinoProjectConfiguration(fqbn, string.IsNullOrWhiteSpace(_boardName.Text) ? fqbn : _boardName.Text.Trim());
+        if (_boards.SelectedItem is not ArduinoBoard selectedBoard) { SetStatus("Select a target board before saving."); return false; }
+        var configuration = new ArduinoProjectConfiguration(selectedBoard.Fqbn, selectedBoard.Name);
         Dictionary<string, string> sources = _editors.ToDictionary(pair => pair.Key, pair => pair.Value.Text, StringComparer.OrdinalIgnoreCase);
         try
         {
@@ -341,36 +435,91 @@ public sealed class ArduinoProjectDocument : Form
         }
     }
 
+    private async Task GenerateSharedCodeAsync()
+    {
+        if (!TryBeginOperation("Generating combined Arduino code...")) return;
+        try
+        {
+            if (!await SaveProjectAsync()) return;
+            (string SketchDirectory, string CombinedSource) generated = await _tasks.Enqueue("Generate Arduino combined code", async context =>
+                await WriteMergedSketchAsync(_configuration!.BoardFqbn, context.CancellationToken).ConfigureAwait(false), _lifetime.Token);
+            _combined.Text = generated.CombinedSource;
+            _pages.SelectedIndex = 1;
+            SetStatus($"Generated combined source and staged sketch in {generated.SketchDirectory}.");
+        }
+        catch (OperationCanceledException) { SetStatus("Combined-code generation cancelled."); }
+        catch (Exception exception)
+        {
+            SetStatus("Could not generate combined Arduino code.");
+            _report(exception, "Generate Arduino combined code");
+        }
+        finally { EndOperation(); }
+    }
+
     private async Task<bool> CompileAsync()
+    {
+        if (!TryBeginOperation("Preparing Arduino compilation...")) return false;
+        try { return await CompileCoreAsync(); }
+        finally { EndOperation(); }
+    }
+
+    private async Task<bool> CompileCoreAsync()
     {
         if (!await SaveProjectAsync()) return false;
         try
         {
-            SetStatus("Queued Arduino compilation...");
+            SetStatus("Saving sections, generating the combined sketch, then compiling with Arduino CLI...");
             _output.Clear();
-            (ArduinoCliResult Result, string CombinedSource) build = await _tasks.Enqueue("Compile Arduino project", async context =>
+            _output.AppendText($"Starting Arduino CLI compile for {_configuration!.BoardName} ({_configuration.BoardFqbn})...{Environment.NewLine}");
+            _pages.SelectedIndex = 2;
+            ArduinoBuildArtifact build = await _tasks.Enqueue("Compile Arduino project", async context =>
             {
                 BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
                 string cliPath = _workspace.FindArduinoCli(settings)
-                    ?? throw new FileNotFoundException("Arduino CLI was not found. Expected Libraries\\ArduinoData\\arduino-cli.exe in application data, the project root, or the application folder.");
+                    ?? throw new FileNotFoundException("Arduino CLI was not found. Expected C:\\KatjeCompiler\\Libraries\\ArduinoData\\arduino-cli.exe or a supported Libraries\\ArduinoData location.");
                 ArduinoProjectConfiguration configuration = _configuration!;
                 (string SketchDirectory, string CombinedSource) sketch = await WriteMergedSketchAsync(configuration.BoardFqbn, context.CancellationToken).ConfigureAwait(false);
                 string outputDirectory = Path.Combine(_projectDirectory, "bin", SafePathSegment(configuration.BoardFqbn));
                 string buildDirectory = Path.Combine(_projectDirectory, "obj", "build", SafePathSegment(configuration.BoardFqbn));
                 context.AddMessage("System", $"Compiling for {configuration.BoardName} ({configuration.BoardFqbn}) with Arduino CLI.");
                 ArduinoCliResult result = await ArduinoProjectWorkspaceService.CompileAsync(cliPath, configuration.BoardFqbn, sketch.SketchDirectory,
-                    outputDirectory, buildDirectory, context.CancellationToken).ConfigureAwait(false);
-                return (result, sketch.CombinedSource);
+                    outputDirectory, buildDirectory, context.CancellationToken, AppendBuildOutput).ConfigureAwait(false);
+                ArduinoAssemblyResult? assembly = null;
+                if (result.ExitCode == 0)
+                {
+                    string assemblyBuildDirectory = Path.Combine(_projectDirectory, "obj", "assembly-build", SafePathSegment(configuration.BoardFqbn));
+                    string assemblyPath = Path.Combine(_projectDirectory, "obj", $"{_projectName}-{SafePathSegment(configuration.BoardFqbn)}.ino.s");
+                    context.AddMessage("System", $"Generating board compiler assembly: {assemblyPath}");
+                    assembly = await ArduinoProjectWorkspaceService.GenerateAssemblyAsync(cliPath, configuration.BoardFqbn,
+                        sketch.SketchDirectory, SafePathSegment(_projectName), assemblyBuildDirectory, assemblyPath,
+                        context.CancellationToken, AppendBuildOutput).ConfigureAwait(false);
+                }
+                return new ArduinoBuildArtifact(result, sketch.CombinedSource, assembly);
             }, _lifetime.Token);
-            _output.Text = build.Result.CombinedOutput;
             _combined.Text = build.CombinedSource;
-            SetStatus("Arduino compilation succeeded.");
+            _assemblyOutput.Text = build.Assembly is { Succeeded: true } assembly
+                ? assembly.AssemblySource
+                : build.Assembly is { } failedAssembly
+                    ? $"Assembly generation failed (exit code {failedAssembly.ExitCode}).{Environment.NewLine}{failedAssembly.StandardError}{failedAssembly.StandardOutput}"
+                    : "Assembly was not generated because the Arduino firmware build failed.";
+            if (build.Assembly is { Succeeded: true } generatedAssembly)
+                AppendBuildOutput($"{Environment.NewLine}Arduino compilation succeeded. Assembly saved to {generatedAssembly.AssemblyPath}.{Environment.NewLine}");
+            else if (build.Assembly is { } assemblyFailure)
+                AppendBuildOutput($"{Environment.NewLine}Arduino compilation succeeded, but assembly generation failed (exit code {assemblyFailure.ExitCode}). See Assembly Output.{Environment.NewLine}");
+            else
+                AppendBuildOutput($"{Environment.NewLine}Arduino compilation succeeded.{Environment.NewLine}");
+            _pages.SelectedIndex = 2;
+            SetStatus(build.Assembly is { Succeeded: false }
+                ? "Arduino compilation succeeded, but assembly generation failed; see Assembly Output."
+                : "Arduino compilation and assembly generation succeeded.");
             return true;
         }
         catch (OperationCanceledException) { SetStatus("Arduino compilation cancelled."); return false; }
         catch (Exception exception)
         {
-            _output.Text = exception.Message;
+            string failureSummary = exception.Message.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? exception.Message;
+            AppendBuildOutput($"{Environment.NewLine}Arduino compilation failed: {failureSummary}{Environment.NewLine}");
+            _pages.SelectedIndex = 2;
             SetStatus("Arduino compilation failed; see Build Output.");
             _report(exception, "Compile Arduino project");
             return false;
@@ -379,30 +528,66 @@ public sealed class ArduinoProjectDocument : Form
 
     private async Task UploadAsync()
     {
-        if (!await CompileAsync()) return;
         if (_ports.SelectedItem is not ArduinoPort port) { SetStatus("Detect and select a connected board port first."); return; }
+        if (!TryBeginOperation($"Preparing to upload to {port.Address}...")) return;
         try
         {
-            SetStatus($"Uploading to {port.Address}...");
+            if (!await CompileCoreAsync()) return;
+            SetStatus($"Uploading compiled firmware to {port.Address}...");
             ArduinoCliResult result = await _tasks.Enqueue("Upload Arduino project", async context =>
             {
                 BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
                 string cliPath = _workspace.FindArduinoCli(settings)
-                    ?? throw new FileNotFoundException("Arduino CLI was not found.");
+                    ?? throw new FileNotFoundException("Arduino CLI was not found. Expected C:\\KatjeCompiler\\Libraries\\ArduinoData\\arduino-cli.exe.");
+                ArduinoProjectConfiguration configuration = _configuration!;
                 string sketchDirectory = Path.Combine(_projectDirectory, "obj", "sketch", SafePathSegment(_projectName));
-                return await ArduinoProjectWorkspaceService.UploadAsync(cliPath, _configuration!.BoardFqbn, port.Address,
-                    sketchDirectory, context.CancellationToken).ConfigureAwait(false);
+                string inputDirectory = Path.Combine(_projectDirectory, "bin", SafePathSegment(configuration.BoardFqbn));
+                return await ArduinoProjectWorkspaceService.UploadAsync(cliPath, configuration.BoardFqbn, port.Address,
+                    sketchDirectory, inputDirectory, context.CancellationToken, AppendBuildOutput).ConfigureAwait(false);
             }, _lifetime.Token);
-            _output.Text = result.CombinedOutput;
+            AppendBuildOutput($"{Environment.NewLine}Upload to {port.Address} succeeded.{Environment.NewLine}");
+            _pages.SelectedIndex = 2;
             SetStatus($"Upload to {port.Address} succeeded.");
         }
         catch (OperationCanceledException) { SetStatus("Upload cancelled."); }
         catch (Exception exception)
         {
-            _output.Text = exception.Message;
+            string failureSummary = exception.Message.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? exception.Message;
+            AppendBuildOutput($"{Environment.NewLine}Upload failed: {failureSummary}{Environment.NewLine}");
+            _pages.SelectedIndex = 2;
             SetStatus("Upload failed; see Build Output.");
             _report(exception, "Upload Arduino project");
         }
+        finally { EndOperation(); }
+    }
+
+    private bool TryBeginOperation(string description)
+    {
+        if (Interlocked.CompareExchange(ref _operationActive, 1, 0) != 0)
+        {
+            SetStatus("An Arduino build or upload is already in progress; wait for it to finish.");
+            return false;
+        }
+        _saveCommand.Enabled = false;
+        _compileCommand.Enabled = false;
+        _uploadCommand.Enabled = false;
+        _generateCommand.Enabled = false;
+        _boards.Enabled = false;
+        foreach (FastColoredTextBox editor in _editors.Values) editor.ReadOnly = true;
+        SetStatus(description);
+        return true;
+    }
+
+    private void EndOperation()
+    {
+        if (IsDisposed) return;
+        foreach (FastColoredTextBox editor in _editors.Values) editor.ReadOnly = false;
+        _saveCommand.Enabled = true;
+        _compileCommand.Enabled = true;
+        _uploadCommand.Enabled = true;
+        _generateCommand.Enabled = true;
+        _boards.Enabled = true;
+        Volatile.Write(ref _operationActive, 0);
     }
 
     private async Task<(string SketchDirectory, string CombinedSource)> WriteMergedSketchAsync(string fqbn, CancellationToken cancellationToken)
@@ -427,34 +612,47 @@ public sealed class ArduinoProjectDocument : Form
         return (sketchDirectory, merged.ToString());
     }
 
-    private async Task RefreshBoardsAsync()
+    private async Task RefreshBoardsAsync(bool refresh = false)
     {
         try
         {
-            IReadOnlyList<ArduinoBoard> boards = await _tasks.Enqueue("List available Arduino boards", async context =>
+            (IReadOnlyList<ArduinoBoard> Boards, bool CliAvailable) result = await _tasks.Enqueue("Load Arduino board choices", async context =>
             {
+                IReadOnlyList<ArduinoManagedBoard> managedBoards = await _boardCatalog.LoadAsync(context.CancellationToken).ConfigureAwait(false);
                 BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
-                string cliPath = _workspace.FindArduinoCli(settings)
-                    ?? throw new FileNotFoundException("Arduino CLI was not found. Install it under Libraries\\ArduinoData or check the IDE data folder.");
-                return await ArduinoProjectWorkspaceService.ListBoardsAsync(cliPath, context.CancellationToken).ConfigureAwait(false);
+                string? cliPath = _workspace.FindArduinoCli(settings);
+                IReadOnlyList<ArduinoBoard> installedBoards = cliPath is null
+                    ? []
+                    : await _boardCache.LoadInstalledBoardsAsync(cliPath, refresh, context.CancellationToken).ConfigureAwait(false);
+                ArduinoBoard? projectBoard = _configuration is null ? null : new ArduinoBoard(_configuration.BoardFqbn, _configuration.BoardName);
+                return (ArduinoBoardListCache.Combine(installedBoards, managedBoards, projectBoard), cliPath is not null);
             }, _lifetime.Token);
-            _boards.BeginUpdate();
-            _boards.Items.Clear();
-            _boards.Items.AddRange(boards.Cast<object>().ToArray());
-            _boards.EndUpdate();
-            if (_configuration is not null)
-                _boards.SelectedItem = boards.FirstOrDefault(board => board.Fqbn.Equals(_configuration.BoardFqbn, StringComparison.OrdinalIgnoreCase));
-            SetStatus(boards.Count == 0 ? "No boards listed by Arduino CLI; enter an FQBN or install a board core." : $"Loaded {boards.Count} board definition(s).");
+            _helpPage.SetBoards(result.Boards, _configuration?.BoardFqbn);
+            _loadingBoardChoices = true;
+            try
+            {
+                _boards.BeginUpdate();
+                _boards.Items.Clear();
+                _boards.Items.AddRange(result.Boards.Cast<object>().ToArray());
+                if (_configuration is not null)
+                    _boards.SelectedItem = result.Boards.FirstOrDefault(board => board.Fqbn.Equals(_configuration.BoardFqbn, StringComparison.OrdinalIgnoreCase));
+                if (_boards.SelectedIndex < 0 && result.Boards.Count > 0) _boards.SelectedIndex = 0;
+            }
+            finally
+            {
+                _boards.EndUpdate();
+                _loadingBoardChoices = false;
+            }
+            SetStatus(result.CliAvailable
+                ? $"Loaded {result.Boards.Count} board choices; installed definitions are cached until Refresh boards is used."
+                : $"Loaded {result.Boards.Count} application and project choices; Arduino CLI is unavailable.");
         }
-        catch (OperationCanceledException) { }
-        catch (FileNotFoundException exception)
-        {
-            SetStatus(exception.Message);
-        }
+        catch (OperationCanceledException) { _loadingBoardChoices = false; }
         catch (Exception exception)
         {
-            SetStatus("Could not list Arduino board definitions.");
-            _report(exception, "List Arduino boards");
+            _loadingBoardChoices = false;
+            SetStatus("Could not load Arduino board choices.");
+            _report(exception, "Load Arduino board choices");
         }
     }
 
@@ -495,8 +693,9 @@ public sealed class ArduinoProjectDocument : Form
 
     private async Task InstallCoreAsync()
     {
-        string[] parts = _fqbn.Text.Trim().Split(':');
-        if (parts.Length < 2) { SetStatus("Enter an FQBN before installing its board core."); return; }
+        if (_boards.SelectedItem is not ArduinoBoard selectedBoard) { SetStatus("Select a target board first."); return; }
+        string[] parts = selectedBoard.Fqbn.Split(':');
+        if (parts.Length < 2) { SetStatus("The selected board does not have a valid package definition."); return; }
         try
         {
             string packageId = $"{parts[0]}:{parts[1]}";
@@ -504,11 +703,14 @@ public sealed class ArduinoProjectDocument : Form
             ArduinoCliResult result = await _tasks.Enqueue("Install Arduino board package", async context =>
             {
                 BasicCompilerSettings settings = await _settings.LoadAsync(context.CancellationToken).ConfigureAwait(false);
-                string cliPath = _workspace.FindArduinoCli(settings) ?? throw new FileNotFoundException("Arduino CLI was not found.");
+                string cliPath = _workspace.FindArduinoCli(settings)
+                    ?? throw new FileNotFoundException("Arduino CLI was not found. Expected C:\\KatjeCompiler\\Libraries\\ArduinoData\\arduino-cli.exe.");
                 return await ArduinoProjectWorkspaceService.InstallCoreAsync(cliPath, packageId, context.CancellationToken).ConfigureAwait(false);
             }, _lifetime.Token);
             _output.Text = result.CombinedOutput;
+            _boardCache.Invalidate();
             SetStatus($"Installed board package {packageId}.");
+            await RefreshBoardsAsync(refresh: true);
         }
         catch (OperationCanceledException) { SetStatus("Board package installation cancelled."); }
         catch (Exception exception) { _output.Text = exception.Message; SetStatus("Board package installation failed."); _report(exception, "Install Arduino board package"); }
@@ -614,6 +816,20 @@ public sealed class ArduinoProjectDocument : Form
     private void UpdateTitle() => Text = $"{_projectName}{(_dirty ? " *" : string.Empty)} — Arduino Board Project";
 
     private void SetStatus(string text) => _status.Text = text;
+
+    private void AppendBuildOutput(string text)
+    {
+        if (IsDisposed || Disposing) return;
+        if (InvokeRequired)
+        {
+            try { Invoke(() => AppendBuildOutput(text)); }
+            catch (InvalidOperationException) when (IsDisposed || Disposing) { }
+            return;
+        }
+        _output.AppendText(text);
+        _output.SelectionStart = _output.TextLength;
+        _output.ScrollToCaret();
+    }
 
     private void AppendLog(RichTextBox target, string message)
     {

@@ -190,7 +190,9 @@ public sealed class KatjeCompilerDocument : Form
         if (string.IsNullOrWhiteSpace(sourcePath)) return;
         try
         {
-            SetBuildOutput("Building BASIC project...");
+            SetBuildOutput($"Building BASIC project...{Environment.NewLine}");
+            if (_workspaceTabs is not null)
+                _workspaceTabs.SelectedTab = _workspaceTabs.TabPages.Cast<TabPage>().FirstOrDefault(page => page.Text == "Output") ?? _workspaceTabs.SelectedTab;
             SetStatus("Queued C generation and build...");
             BasicBuildArtifact artifact = await _tasks.Enqueue("Compile KatjeCompiler program", async context =>
             {
@@ -240,14 +242,15 @@ public sealed class KatjeCompilerDocument : Form
                 context.AddMessage("System", $"Generated C source: {cPath}");
                 UpdateGeneratedC(cSource, cPath);
                 context.AddMessage("System", $"Compiler: {compiler.Executable}; target: {(compiler.UsesWsl ? $"WSL {settings.WslDistribution}" : string.IsNullOrWhiteSpace(settings.TargetTriple) ? "host default" : settings.TargetTriple)}");
-                ClangCompilationResult compilation = await compiler.CompileAsync(cPath, executablePath, usesGraphics, context.CancellationToken, objectPath, usesSqlite).ConfigureAwait(false);
+                ClangCompilationResult compilation = await compiler.CompileAsync(cPath, executablePath, usesGraphics, context.CancellationToken, objectPath, usesSqlite,
+                    outputReceived: StreamCompilerOutput).ConfigureAwait(false);
                 ClangCompilationResult? assembly = null;
                 if (compilation.Succeeded && !compiler.UsesMsvc)
                 {
                     string assemblyPath = Path.ChangeExtension(cPath, ".s");
                     context.AddMessage("System", $"Generating Clang assembly output: {assemblyPath}");
                     assembly = await compiler.GenerateAssemblyAsync(cPath, assemblyPath, usesGraphics,
-                        context.CancellationToken, usesSqlite).ConfigureAwait(false);
+                        context.CancellationToken, usesSqlite, StreamCompilerOutput).ConfigureAwait(false);
                     context.AddMessage(assembly.Succeeded ? "System" : "Error", assembly.Succeeded
                         ? $"Assembly generated: {assemblyPath}{(usesSqlite ? $" and {Path.ChangeExtension(assemblyPath, ".sqlite.s")}" : string.Empty)}"
                         : $"Assembly generation failed with exit code {assembly.ExitCode}. {assembly.StandardError}");
@@ -836,6 +839,20 @@ public sealed class KatjeCompilerDocument : Form
         _buildOutput.Select(0, 0);
         if (diagnostics.Count > 0 && _workspaceTabs is not null)
             _workspaceTabs.SelectedTab = _workspaceTabs.TabPages.Cast<TabPage>().FirstOrDefault(page => page.Text == "Output") ?? _workspaceTabs.SelectedTab;
+    }
+
+    private void StreamCompilerOutput(string text)
+    {
+        if (IsDisposed || Disposing) return;
+        if (InvokeRequired)
+        {
+            try { Invoke(() => StreamCompilerOutput(text)); }
+            catch (InvalidOperationException) when (IsDisposed || Disposing) { }
+            return;
+        }
+        _buildOutput.AppendText(text);
+        _buildOutput.SelectionStart = _buildOutput.TextLength;
+        _buildOutput.ScrollToCaret();
     }
 
     private void CopyBuildOutput()

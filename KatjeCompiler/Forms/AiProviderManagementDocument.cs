@@ -66,7 +66,7 @@ public sealed class AiProviderManagementDocument : Form
     private TabPage CreateProvidersPage()
     {
         var page = new TabPage("Providers");
-        var split = new SplitContainer { Dock = DockStyle.Fill, SplitterDistance = 300, Panel1MinSize = 180, Panel2MinSize = 340 };
+        var split = new SplitContainer { Size = new Size(1100, 620), Dock = DockStyle.Fill, Panel1MinSize = 180, Panel2MinSize = 340, SplitterDistance = 300 };
         split.Panel1.Controls.Add(_providers);
         split.Panel2.Controls.Add(_providerDetails);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(6) };
@@ -91,7 +91,7 @@ public sealed class AiProviderManagementDocument : Form
         left.Controls.Add(_models);
         left.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 38, Padding = new Padding(6), Controls = { _modelProvider } });
         right.Controls.Add(_modelDetails);
-        var split = new SplitContainer { Dock = DockStyle.Fill, SplitterDistance = 480, Panel1MinSize = 320, Panel2MinSize = 280 };
+        var split = new SplitContainer { Size = new Size(1100, 620), Dock = DockStyle.Fill, Panel1MinSize = 320, Panel2MinSize = 280, SplitterDistance = 480 };
         split.Panel1.Controls.Add(left);
         split.Panel2.Controls.Add(right);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(6), WrapContents = true };
@@ -116,7 +116,7 @@ public sealed class AiProviderManagementDocument : Form
         var panel = new Panel { Dock = DockStyle.Fill };
         panel.Controls.Add(_keys);
         panel.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 38, Padding = new Padding(6), Controls = { _keyProvider } });
-        var split = new SplitContainer { Dock = DockStyle.Fill, SplitterDistance = 480, Panel1MinSize = 320, Panel2MinSize = 240 };
+        var split = new SplitContainer { Size = new Size(1100, 620), Dock = DockStyle.Fill, Panel1MinSize = 320, Panel2MinSize = 240, SplitterDistance = 480 };
         split.Panel1.Controls.Add(panel);
         split.Panel2.Controls.Add(_keyInfo);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(6) };

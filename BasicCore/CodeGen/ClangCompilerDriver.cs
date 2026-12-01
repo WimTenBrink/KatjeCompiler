@@ -34,7 +34,8 @@ public sealed class ClangCompilerDriver
         (UsesMsvc || TargetTriple is null || TargetTriple.Contains("msvc", StringComparison.OrdinalIgnoreCase));
 
     public async Task<ClangCompilationResult> CompileAsync(string cSourcePath, string executablePath, bool usesGraphics,
-        CancellationToken cancellationToken = default, string? objectPath = null, bool usesSqlite = false)
+        CancellationToken cancellationToken = default, string? objectPath = null, bool usesSqlite = false,
+        Action<string>? outputReceived = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cSourcePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(executablePath);
@@ -73,7 +74,7 @@ public sealed class ClangCompilerDriver
             arguments.Add($"/Fe:{output}");
             arguments.AddRange(["/link", "/LTCG", "/OPT:REF", "/OPT:ICF"]);
             if (usesUuid) arguments.Add("bcrypt.lib");
-            return await RunCompilerAsync(CreateStartInfo(arguments), output, cancellationToken).ConfigureAwait(false);
+            return await RunCompilerAsync(CreateStartInfo(arguments), output, cancellationToken, outputReceived).ConfigureAwait(false);
         }
 
         string compilerSource = CompilerPath(source);
@@ -102,7 +103,7 @@ public sealed class ClangCompilerDriver
 
             string wslCompilerObject = CompilerPath(obj);
             List<string> sourceArguments = [.. compileOptions, "-c", compilerSource, "-o", wslCompilerObject];
-            ClangCompilationResult sourceCompile = await RunCompilerAsync(CreateStartInfo(sourceArguments), output, cancellationToken).ConfigureAwait(false);
+            ClangCompilationResult sourceCompile = await RunCompilerAsync(CreateStartInfo(sourceArguments), output, cancellationToken, outputReceived).ConfigureAwait(false);
             if (!sourceCompile.Succeeded) return sourceCompile;
 
             var wslLinkObjects = new List<string> { wslCompilerObject };
@@ -113,7 +114,7 @@ public sealed class ClangCompilerDriver
                 string sqliteObject = CompilerPath(Path.Combine(Path.GetDirectoryName(obj)!, "sqlite3.o"));
                 List<string> sqliteArguments = [.. compileOptions, "-Wno-sign-compare", "-Wno-unused-variable", "-Wno-unused-function", "-Wno-unused-but-set-variable",
                     "-c", CompilerPath(sqliteSource), "-o", sqliteObject];
-                ClangCompilationResult sqliteCompile = await RunCompilerAsync(CreateStartInfo(sqliteArguments), output, cancellationToken).ConfigureAwait(false);
+                ClangCompilationResult sqliteCompile = await RunCompilerAsync(CreateStartInfo(sqliteArguments), output, cancellationToken, outputReceived).ConfigureAwait(false);
                 combinedStandardOutput += sqliteCompile.StandardOutput;
                 combinedStandardError += sqliteCompile.StandardError;
                 if (!sqliteCompile.Succeeded)
@@ -140,7 +141,7 @@ public sealed class ClangCompilerDriver
             if (usesCompression) arguments.Add("-lz");
             arguments.Add("-lm");
             arguments.AddRange(["-o", compilerOutput]);
-            ClangCompilationResult wslLink = await RunCompilerAsync(CreateStartInfo(arguments), output, cancellationToken).ConfigureAwait(false);
+            ClangCompilationResult wslLink = await RunCompilerAsync(CreateStartInfo(arguments), output, cancellationToken, outputReceived).ConfigureAwait(false);
             return new ClangCompilationResult(output, wslLink.ExitCode, combinedStandardOutput + wslLink.StandardOutput,
                 combinedStandardError + wslLink.StandardError);
         }
@@ -154,7 +155,7 @@ public sealed class ClangCompilerDriver
         }
         if (usesXml) AddXmlIncludeDirectory(compileArguments, UsesWsl);
         compileArguments.AddRange(["-c", compilerSource, "-o", compilerObject]);
-        ClangCompilationResult compile = await RunCompilerAsync(CreateStartInfo(compileArguments), output, cancellationToken).ConfigureAwait(false);
+        ClangCompilationResult compile = await RunCompilerAsync(CreateStartInfo(compileArguments), output, cancellationToken, outputReceived).ConfigureAwait(false);
         if (!compile.Succeeded) return compile;
 
         List<string> linkObjects = [compilerObject];
@@ -163,7 +164,7 @@ public sealed class ClangCompilerDriver
             string sqliteObject = Path.Combine(Path.GetDirectoryName(obj)!, "sqlite3" + Path.GetExtension(obj));
             List<string> sqliteCompileArguments = [.. common, "-Wno-sign-compare", "-Wno-unused-variable", "-Wno-unused-function", "-Wno-unused-but-set-variable",
                 .. SqliteDefines.Select(value => "-D" + value), "-c", CompilerPath(sqliteSource), "-o", CompilerPath(sqliteObject)];
-            ClangCompilationResult sqliteCompile = await RunCompilerAsync(CreateStartInfo(sqliteCompileArguments), output, cancellationToken).ConfigureAwait(false);
+            ClangCompilationResult sqliteCompile = await RunCompilerAsync(CreateStartInfo(sqliteCompileArguments), output, cancellationToken, outputReceived).ConfigureAwait(false);
             if (!sqliteCompile.Succeeded) return new ClangCompilationResult(output, sqliteCompile.ExitCode,
                 compile.StandardOutput + sqliteCompile.StandardOutput, compile.StandardError + sqliteCompile.StandardError);
             linkObjects.Add(CompilerPath(sqliteObject));
@@ -197,7 +198,7 @@ public sealed class ClangCompilerDriver
         if (usesUuid) linkArguments.Add("-lbcrypt");
         if (usesCompression) linkArguments.Add("-lz");
         if (!windowsTarget) linkArguments.Add("-lm");
-        ClangCompilationResult link = await RunCompilerAsync(CreateStartInfo(linkArguments), output, cancellationToken).ConfigureAwait(false);
+        ClangCompilationResult link = await RunCompilerAsync(CreateStartInfo(linkArguments), output, cancellationToken, outputReceived).ConfigureAwait(false);
         if (link.Succeeded && usesGraphics && !UsesWsl && IsWindowsTarget(TargetTriple))
             CopySdl2Runtime(output);
         return new ClangCompilationResult(output, link.ExitCode, compile.StandardOutput + link.StandardOutput, compile.StandardError + link.StandardError);
@@ -235,7 +236,7 @@ public sealed class ClangCompilerDriver
     }
 
     public async Task<ClangCompilationResult> GenerateAssemblyAsync(string cSourcePath, string assemblyPath, bool usesGraphics,
-        CancellationToken cancellationToken = default, bool usesSqlite = false)
+        CancellationToken cancellationToken = default, bool usesSqlite = false, Action<string>? outputReceived = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cSourcePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(assemblyPath);
@@ -265,13 +266,13 @@ public sealed class ClangCompilerDriver
         if (usesXml) AddXmlIncludeDirectory(common, UsesWsl);
 
         List<string> sourceArguments = [.. common, "-S", CompilerPath(source), "-o", CompilerPath(output)];
-        ClangCompilationResult generatedC = await RunCompilerAsync(CreateStartInfo(sourceArguments), output, cancellationToken).ConfigureAwait(false);
+        ClangCompilationResult generatedC = await RunCompilerAsync(CreateStartInfo(sourceArguments), output, cancellationToken, outputReceived).ConfigureAwait(false);
         if (!generatedC.Succeeded || !usesSqlite) return generatedC;
 
         string sqliteAssembly = Path.ChangeExtension(output, ".sqlite.s");
         List<string> sqliteArguments = [.. common, "-Wno-sign-compare", "-Wno-unused-variable", "-Wno-unused-function", "-Wno-unused-but-set-variable",
             .. SqliteDefines.Select(value => "-D" + value), "-S", CompilerPath(sqliteSource), "-o", CompilerPath(sqliteAssembly)];
-        ClangCompilationResult generatedSqlite = await RunCompilerAsync(CreateStartInfo(sqliteArguments), sqliteAssembly, cancellationToken).ConfigureAwait(false);
+        ClangCompilationResult generatedSqlite = await RunCompilerAsync(CreateStartInfo(sqliteArguments), sqliteAssembly, cancellationToken, outputReceived).ConfigureAwait(false);
         return new ClangCompilationResult(output, generatedSqlite.ExitCode,
             generatedC.StandardOutput + generatedSqlite.StandardOutput,
             generatedC.StandardError + generatedSqlite.StandardError);
@@ -298,9 +299,11 @@ public sealed class ClangCompilerDriver
         return startInfo;
     }
 
-    private async Task<ClangCompilationResult> RunCompilerAsync(ProcessStartInfo startInfo, string outputPath, CancellationToken cancellationToken)
+    private async Task<ClangCompilationResult> RunCompilerAsync(ProcessStartInfo startInfo, string outputPath,
+        CancellationToken cancellationToken, Action<string>? outputReceived = null)
     {
         if (RequiresVisualStudioEnvironment) await ConfigureVisualStudioEnvironmentAsync(startInfo, cancellationToken).ConfigureAwait(false);
+        outputReceived?.Invoke($"Command line: {FormatCommandLine(startInfo)}{Environment.NewLine}");
         using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
         try
         {
@@ -312,20 +315,55 @@ public sealed class ClangCompilerDriver
                 ? $"WSL or compiler '{Executable}' could not be started. Confirm WSL is installed and that this compiler is installed in {_wslDistribution}."
                 : $"C compiler '{Executable}' could not be started. Install LLVM Clang or configure a valid compiler executable in KatjeCompiler's C Compiler Settings.", exception);
         }
-        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        Task<string> stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        Task<string> stdoutTask = PumpOutputAsync(process.StandardOutput, outputReceived);
+        Task<string> stderrTask = PumpOutputAsync(process.StandardError, outputReceived);
         try { await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false); }
         catch (OperationCanceledException)
         {
             if (!process.HasExited) process.Kill(entireProcessTree: true);
             await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
             throw;
         }
+        await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
         string stdout = await stdoutTask.ConfigureAwait(false);
         string stderr = await stderrTask.ConfigureAwait(false);
         if (UsesWsl && process.ExitCode != 0 && stderr.Contains("command not found", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Compiler '{Executable}' was not found in WSL distribution '{_wslDistribution}'. Install it there (for Ubuntu, run: sudo apt update && sudo apt install clang).");
         return new ClangCompilationResult(outputPath, process.ExitCode, stdout, stderr);
+    }
+
+    private static string FormatCommandLine(ProcessStartInfo startInfo) =>
+        string.Join(" ", new[] { startInfo.FileName }.Concat(startInfo.ArgumentList).Select(QuoteCommandArgument));
+
+    private static string QuoteCommandArgument(string argument)
+    {
+        if (argument.Length > 0 && !argument.Any(character => char.IsWhiteSpace(character) || character == '"')) return argument;
+        var quoted = new StringBuilder("\"");
+        int backslashes = 0;
+        foreach (char character in argument)
+        {
+            if (character == '\\') { backslashes++; continue; }
+            if (character == '"') quoted.Append('\\', backslashes * 2 + 1).Append('"');
+            else quoted.Append('\\', backslashes).Append(character);
+            backslashes = 0;
+        }
+        quoted.Append('\\', backslashes * 2).Append('"');
+        return quoted.ToString();
+    }
+
+    private static async Task<string> PumpOutputAsync(StreamReader reader, Action<string>? outputReceived)
+    {
+        var captured = new StringBuilder();
+        char[] buffer = new char[2048];
+        while (true)
+        {
+            int count = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false);
+            if (count == 0) return captured.ToString();
+            string chunk = new(buffer, 0, count);
+            captured.Append(chunk);
+            outputReceived?.Invoke(chunk);
+        }
     }
 
     private string CompilerPath(string path) => UsesWsl ? ToWslPathIfWindows(path) : path;

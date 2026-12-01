@@ -79,8 +79,14 @@ public sealed class ArduinoBoardManagerService
         string json = await File.ReadAllTextAsync(_catalogPath, cancellationToken).ConfigureAwait(false);
         ArduinoManagedBoard[] boards = JsonSerializer.Deserialize<ArduinoManagedBoard[]>(json)
             ?? throw new JsonException($"The Arduino board catalog is empty or invalid: {_catalogPath}");
-        ValidateCatalog(boards);
-        return boards.OrderBy(board => board.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+        ArduinoManagedBoard[] migratedBoards = boards.Select(board =>
+            string.Equals(board.Fqbn, ArduinoProjectWorkspaceService.LegacyEsp01Fqbn, StringComparison.OrdinalIgnoreCase)
+                ? board with { Fqbn = ArduinoProjectWorkspaceService.Esp01Fqbn, Name = "ESP-01 (Generic ESP8266 Module, 1 MB flash)" }
+                : board).ToArray();
+        ValidateCatalog(migratedBoards);
+        if (!boards.SequenceEqual(migratedBoards))
+            await SaveAsync(migratedBoards, cancellationToken).ConfigureAwait(false);
+        return migratedBoards.OrderBy(board => board.Name, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     private async Task SaveAsync(IReadOnlyList<ArduinoManagedBoard> boards, CancellationToken cancellationToken)
@@ -131,7 +137,7 @@ public sealed class ArduinoBoardManagerService
     [
         new("Raspberry Pi Pico", "rp2040:rp2040:rpipico", "Development Boards"),
         new("Raspberry Pi Pico W", "rp2040:rp2040:rpipicow", "Wi-Fi and Network Boards"),
-        new("ESP-01", "esp8266:esp8266:esp01", "Wi-Fi and Network Boards"),
+        new("ESP-01 (Generic ESP8266 Module, 1 MB flash)", ArduinoProjectWorkspaceService.Esp01Fqbn, "Wi-Fi and Network Boards"),
         new("NodeMCU ESP8266", "esp8266:esp8266:nodemcuv2", "Wi-Fi and Network Boards"),
         new("ATtiny85 (ATTinyCore)", "ATTinyCore:avr:attinyx5", "Simple ICs and Microcontrollers")
     ];
