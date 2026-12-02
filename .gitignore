@@ -20,4 +20,5 @@ session-*.log
 
 # Temporary publish artifacts
 publish/
+artifacts/
 *.log

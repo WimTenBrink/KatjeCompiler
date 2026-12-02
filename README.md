@@ -14,3 +14,15 @@ Build from this checkout with:
 dotnet build .\KatjeCompiler.slnx --configuration Release
 ```
 
+## NuGet packages
+
+All class-library projects in `KatjeCompiler.slnx` are packable NuGet packages named after their project; the WinForms IDE executable is excluded. Package versions and repository metadata are set centrally in `Directory.Build.props`. Project references are included as NuGet dependencies, so publish the complete library package set together.
+
+The repository-level `NuGet.Config` includes the Katje feed at `https://nuget.katje.org/v3/index.json` and nuget.org. To create the packages without publishing them:
+
+```powershell
+dotnet pack .\KatjeCompiler.slnx --configuration Release --output .\artifacts\nuget -p:Version=1.0.0
+```
+
+To pack and publish the library packages, run the PowerShell command `& .\Publish-NuGet.ps1 -Version 1.0.0`. It reuses the Windows DPAPI-protected feed key at `%AppData%\Katje\NuGet\api-key.dpapi` (shared with the KatjeShared publisher); if no key exists, it prompts securely and stores it for the current Windows user. Use `-ResetApiKey` to replace the saved key, and use a new package version for each release.
+
